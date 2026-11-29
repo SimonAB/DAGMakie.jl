@@ -9,6 +9,8 @@ using Makie: Point2f
 
 @testset "DAGMakie.jl" begin
     include("test_types.jl")
+    include("test_state.jl")
+    include("test_io.jl")
     include("test_auto_align.jl")
     include("test_layout.jl")
     include("test_temporal_layout.jl")
@@ -25,5 +27,6 @@ using Makie: Point2f
     include("test_smart.jl")
     include("test_perf.jl")
     include("test_causalinference_ext.jl")
+    include("test_identification_query.jl")
     include("test_aqua.jl")
 end

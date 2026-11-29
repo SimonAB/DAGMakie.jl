@@ -362,6 +362,7 @@ function _refine_outer_label_limits!(
     padding::Real,
     node_sizes,
 )
+    isempty(positions) && return ax
     xlim = (0.0, 1.0)
     ylim = (0.0, 1.0)
     for _ in 1:4

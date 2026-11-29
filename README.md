@@ -20,10 +20,11 @@ confounding, path highlighting, and display-only `do(·)` surgery.
 **Design principles:** [DESIGN.md](DESIGN.md) · [BOUNDARIES.md](BOUNDARIES.md) ·
 [ecosystem](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/DESIGN_PRINCIPLES.md)
 
-DAGMakie is on the Julia **General** registry (`Pkg.add("DAGMakie")`). It is a
-**visualisation-only** package; identification and `do(·)` calculus stay in
-[CausalInference.jl](https://github.com/mschauer/CausalInference.jl) /
-[CausalDynamics.jl](https://github.com/SimonAB/CausalDynamics.jl).
+DAGMakie is on the Julia **General** registry (`Pkg.add("DAGMakie")`). The
+development version adds editable graph state and reproducible commands.
+Identification and `do(·)` calculus are delegated to upstream causal packages.
+[CausalInference.jl](https://github.com/mschauer/CausalInference.jl) ·
+[CausalDynamics.jl](https://github.com/SimonAB/CausalDynamics.jl)
 
 Source release **0.1.12** includes the label-alignment corrections in
 [CHANGELOG.md](CHANGELOG.md) and is registered in General.
@@ -200,7 +201,7 @@ companions for causal-diagram figures are
 [dagitty](https://cran.r-project.org/package=dagitty) (Textor et al.) and
 [ggdag](https://cran.r-project.org/package=ggdag); role colouring and path
 highlighting follow dagitty-style conventions and common Pearl / Cinelli
-diagram practice. This package is visualisation-only.
+diagram practice.
 
 ## Related literature and software
 

@@ -72,9 +72,11 @@ using Pkg
 Pkg.add("DAGMakie")
 ```
 
-DAGMakie is on the Julia **General** registry. It is **visualisation-only**;
-identification and `do(·)` calculus stay in [CausalInference.jl](https://github.com/mschauer/CausalInference.jl)
-or [CausalDynamics.jl](https://github.com/SimonAB/CausalDynamics.jl).
+DAGMakie is on the Julia **General** registry. The development version adds
+editable graph state and reproducible commands. Identification and `do(·)`
+calculus are delegated to upstream causal packages.
+[CausalInference.jl](https://github.com/mschauer/CausalInference.jl) ·
+[CausalDynamics.jl](https://github.com/SimonAB/CausalDynamics.jl)
 
 Or for development:
 

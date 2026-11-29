@@ -1,10 +1,10 @@
 # How DAGMakie compares
 
-DAGMakie.jl draws causal DAGs, mixed graphs, and related diagrams with Makie.
-It is **visualisation only**: identification and estimation stay in
-[CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/) /
-[CausalInference.jl](https://github.com/mschauer/CausalInference.jl) and
-[CausalTargeted.jl](https://simonab.github.io/CausalTargeted.jl/dev/).
+DAGMakie.jl edits causal graphs and draws causal DAGs, mixed graphs, and related
+diagrams with Makie. Upstream packages provide identification and estimation.
+[CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/) ·
+[CausalInference.jl](https://github.com/mschauer/CausalInference.jl) ·
+[CausalTargeted.jl](https://simonab.github.io/CausalTargeted.jl/dev/)
 
 Closest R tools are [ggdag](https://cran.r-project.org/package=ggdag) and
 [dagitty](https://cran.r-project.org/package=dagitty) plots. In Python, people

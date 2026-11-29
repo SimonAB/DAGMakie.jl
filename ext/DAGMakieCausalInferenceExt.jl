@@ -9,7 +9,8 @@ module DAGMakieCausalInferenceExt
 
 using DAGMakie
 using CausalInference
-using Graphs: AbstractGraph
+using Graphs: AbstractGraph, SimpleGraph, nv, ne, has_edge, has_path, add_edge!,
+    add_vertex!, outneighbors, rem_edge!, inneighbors, all_simple_paths
 
 """Return d-separation status via CausalInference.dsep."""
 function dsep_status(g::AbstractGraph, x::Int, y::Int, z::Set{Int})
@@ -27,6 +28,269 @@ function ancestor_sets(g::AbstractGraph, treatment::Int, outcome::Int)
     ax = CausalInference.ancestors(g, Set([treatment]))
     ay = CausalInference.ancestors(g, Set([outcome]))
     return (Set{Int}(ax), Set{Int}(ay))
+end
+
+function evaluate_state_query(state, exposure, outcome, latent_ids)
+    (; graph, id_to_idx) = DAGMakie.derive_graph(state)
+    ids = state.semantics.order
+    x, y = id_to_idx[exposure], id_to_idx[outcome]
+    conditioning = Set(id_to_idx[id] for id in state.query.conditioning)
+    latent = Set(id_to_idx[id] for id in latent_ids)
+    for edge in state.semantics.edges
+        edge.edge_type === DAGMakie.Bidirected || continue
+        # Each bidirected edge denotes its own implicit common cause.
+        add_vertex!(graph)
+        common_cause = nv(graph)
+        add_edge!(graph, common_cause, id_to_idx[edge.src])
+        add_edge!(graph, common_cause, id_to_idx[edge.dst])
+        push!(latent, common_cause)
+    end
+
+    intervened = Set(id_to_idx[id] for id in state.query.intervention_preview)
+    for v in intervened
+        for parent in copy(inneighbors(graph, v))
+            rem_edge!(graph, parent, v)
+        end
+    end
+    surgery_note = if isempty(state.query.intervention_preview)
+        nothing
+    else
+        labels = [state.semantics.nodes[id].label for id in state.query.intervention_preview]
+        "Evaluated under graphical do(" * join(labels, ", ") * ") surgery."
+    end
+
+    observed = setdiff(Set(1:length(ids)), Set([x, y]), latent)
+    estimand = state.query.estimand
+    if estimand === :direct
+        return _evaluate_direct_query(graph, ids, x, y, conditioning, latent, observed; surgery_note)
+    end
+    backdoor_graph = copy(graph)
+    for child in outneighbors(graph, x)
+        rem_edge!(backdoor_graph, x, child)
+    end
+    diagnostics = String[]
+    surgery_note !== nothing && push!(diagnostics, surgery_note)
+    d_separated = CausalInference.dsep(graph, x, y, conditioning)
+    paths = query_paths(graph, ids, x, y, conditioning, latent, diagnostics)
+    if !isempty(conditioning) && !CausalInference.test_covariate_adjustment(graph, x, y, conditioning)
+        desc_x = setdiff(CausalInference.descendants(graph, Set([x])), Set([x]))
+        anc_y = setdiff(CausalInference.ancestors(graph, Set([y])), Set([y]))
+        causal_mediators = intersect(desc_x, anc_y)
+        desc_y = setdiff(CausalInference.descendants(graph, Set([y])), Set([y]))
+        if !isempty(intersect(conditioning, causal_mediators))
+            push!(diagnostics, "Conditioning on a mediator blocks a causal path (overcontrol bias).")
+        elseif !isempty(causal_mediators) &&
+                !isempty(intersect(conditioning, CausalInference.descendants(graph, causal_mediators)))
+            push!(diagnostics, "Conditioning on a descendant of a mediator induces overcontrol bias.")
+        end
+        if !isempty(intersect(conditioning, desc_y))
+            push!(diagnostics, "Conditioning on a descendant of the outcome induces selection / case-control bias.")
+        end
+        push!(diagnostics, "The selected conditioning set fails the total-effect adjustment criterion.")
+    end
+
+    # An instrument is relevant and d-separated from Y after deleting X's
+    # outgoing arrows. This is an unconditional graphical screen.
+    instruments = NodeID[
+        ids[z] for z in sort!(collect(observed))
+        if has_path(graph, z, x) && CausalInference.dsep(backdoor_graph, z, y, Set{Int}())
+    ]
+    if !isempty(instruments)
+        push!(diagnostics, "Instrument candidates require additional assumptions to identify an effect.")
+    end
+
+    required = Set{Int}()
+    adjustment = CausalInference.find_min_backdoor_adjustment(graph, x, y, required, observed)
+    strategy = :backdoor
+    if adjustment === false
+        adjustment = CausalInference.find_min_covariate_adjustment(graph, x, y, required, observed)
+        strategy = :covariate_adjustment
+    end
+    if adjustment !== false
+        adjustment = _prune_minimal_adjustment(graph, backdoor_graph, x, y, Set{Int}(adjustment), strategy)
+    end
+    adjustment_sets = adjustment === false ? Vector{NodeID}[] :
+        [ids[sort!(collect(adjustment))]]
+    mediators = NodeID[]
+    status, identification_status = :identified, :identified
+    if adjustment === false
+        frontdoor = CausalInference.find_min_frontdoor_adjustment(graph, x, y, required, observed)
+        if frontdoor !== false && !isempty(frontdoor)
+            strategy = :frontdoor
+            mediators = ids[sort!(collect(frontdoor))]
+        elseif has_edge(graph, x, y) &&
+                any(u -> isempty(inneighbors(graph, u)) && has_edge(graph, u, y),
+                    intersect(inneighbors(graph, x), latent))
+            # The direct effect plus a hidden common parent forms the two-node
+            # bow hedge (Shpitser and Pearl, AAAI 2006, Theorem 4).
+            strategy = :bow_hedge
+            status, identification_status = :not_identifiable, :proved_nonidentifiable
+            push!(diagnostics, "A direct effect and an unmeasured common cause form a bow hedge.")
+        else
+            strategy = :none
+            status, identification_status = :unsupported, :not_identified_by_procedure
+            push!(diagnostics, "Not identified by backdoor, covariate-adjustment, or frontdoor criteria (may still be identifiable via general do-calculus).")
+        end
+    end
+
+    result = DAGMakie._query_result(;
+        status, identification_status, strategy, adjustment_sets, mediators, instruments,
+        paths..., diagnostics, d_separated,
+    )
+    dynamics = Base.get_extension(DAGMakie, :DAGMakieCausalDynamicsQueryExt)
+    certificate = dynamics === nothing ? nothing :
+        dynamics.identification_certificate(graph, ids, latent, exposure, outcome, result)
+    return merge(result, (; certificate))
+end
+
+function _prune_minimal_adjustment(graph, backdoor_graph, x::Int, y::Int, adj::Set{Int}, strategy::Symbol)
+    pruned = copy(adj)
+    for v in sort!(collect(adj); rev = true)
+        candidate = setdiff(pruned, (v,))
+        valid = strategy === :backdoor ?
+            CausalInference.dsep(backdoor_graph, x, y, candidate) :
+            CausalInference.test_covariate_adjustment(graph, x, y, candidate)
+        if valid
+            delete!(pruned, v)
+        end
+    end
+    return pruned
+end
+
+function _evaluate_direct_query(
+    graph, ids, x::Int, y::Int, conditioning::Set{Int}, latent::Set{Int}, observed::Set{Int};
+    surgery_note::Union{Nothing, String} = nothing,
+)
+    diagnostics = String[]
+    surgery_note !== nothing && push!(diagnostics, surgery_note)
+    d_separated = CausalInference.dsep(graph, x, y, conditioning)
+    paths = query_paths(graph, ids, x, y, conditioning, latent, diagnostics; direct = true)
+    if !has_edge(graph, x, y)
+        return DAGMakie._query_result(;
+            status = :identified,
+            identification_status = :identified,
+            strategy = :direct_zero,
+            adjustment_sets = [NodeID[]],
+            paths..., diagnostics, d_separated,
+        )
+    end
+
+    direct_graph = copy(graph)
+    rem_edge!(direct_graph, x, y)
+    desc_y = setdiff(CausalInference.descendants(graph, Set([y])), Set([y]))
+    allowed = setdiff(observed, desc_y)
+
+    if !isempty(conditioning)
+        if !isempty(intersect(conditioning, desc_y))
+            push!(diagnostics, "Conditioning on a descendant of the outcome induces selection / case-control bias.")
+        end
+        if !isempty(intersect(conditioning, desc_y)) || !CausalInference.dsep(direct_graph, x, y, conditioning)
+            push!(diagnostics, "The selected conditioning set fails the direct-effect adjustment criterion.")
+        end
+    end
+
+    # Tian, Paz & Pearl (1998) / van der Zander et al. (2019): a d-separator in
+    # `allowed` exists iff (An_H({x, y}) ∩ allowed) \ {x, y} d-separates x and y in H.
+    anc_xy = CausalInference.ancestors(direct_graph, Set([x, y]))
+    z_star = setdiff(intersect(anc_xy, allowed), Set([x, y]))
+    if CausalInference.dsep(direct_graph, x, y, z_star)
+        pruned = copy(z_star)
+        for v in sort!(collect(z_star); rev = true)
+            candidate = setdiff(pruned, (v,))
+            if CausalInference.dsep(direct_graph, x, y, candidate)
+                delete!(pruned, v)
+            end
+        end
+        return DAGMakie._query_result(;
+            status = :identified,
+            identification_status = :identified,
+            strategy = :direct_adjustment,
+            adjustment_sets = [ids[sort!(collect(pruned))]],
+            paths..., diagnostics, d_separated,
+        )
+    end
+
+    push!(diagnostics, "Direct effect is not identifiable by covariate adjustment (e.g. unmeasured confounding of the exposure, mediator, or outcome).")
+    return DAGMakie._query_result(;
+        status = :unsupported,
+        identification_status = :not_identified_by_procedure,
+        strategy = :none,
+        paths..., diagnostics, d_separated,
+    )
+end
+
+function query_paths(graph, ids, x, y, conditioning, latent, diagnostics; direct::Bool = false)
+    open_paths, blocked_paths = Vector{NodeID}[], Vector{NodeID}[]
+    open_edges, causal_edges, biasing_edges, blocked_edges =
+        DAGMakie.DAGPathEdge[], DAGMakie.DAGPathEdge[], DAGMakie.DAGPathEdge[], DAGMakie.DAGPathEdge[]
+    paths = (; open_paths, blocked_paths, open_edges, causal_edges, biasing_edges, blocked_edges)
+    if nv(graph) > 24 || ne(graph) > 32
+        push!(diagnostics, "Path display omitted for this graph size. The d-separation result still applies.")
+        return paths
+    end
+    ancestors = CausalInference.ancestors(graph, conditioning)
+    opened_collider = false
+    opened_selection_collider = false
+    open_latent_backdoor = false
+    skeleton = SimpleGraph(graph)
+    has_path(skeleton, x, y) || return paths
+    for (index, path) in enumerate(all_simple_paths(skeleton, x, y))
+        if index > 128
+            push!(diagnostics, "Path display shows the first 128 paths.")
+            break
+        end
+        colliders = [
+            path[i] for i in 2:length(path)-1
+            if has_edge(graph, path[i-1], path[i]) && has_edge(graph, path[i+1], path[i])
+        ]
+        is_open = all(in(ancestors), colliders) &&
+            all(z -> z in colliders || z ∉ conditioning, @view(path[2:end-1]))
+        is_causal = direct ? (length(path) == 2 && has_edge(graph, path[1], path[2])) :
+            all(i -> has_edge(graph, path[i], path[i+1]), 1:length(path)-1)
+        if is_open && has_edge(graph, path[2], x)
+            opened_collider |= !isempty(colliders)
+            open_latent_backdoor |= any(in(latent), path)
+        elseif is_open && !is_causal && !isempty(colliders)
+            opened_selection_collider = true
+        end
+        visible = NodeID[ids[z] for z in path if z <= length(ids)]
+        push!(is_open ? open_paths : blocked_paths, visible)
+        append_path_edges!(is_open ? open_edges : blocked_edges, graph, ids, path)
+        if is_open
+            append_path_edges!(is_causal ? causal_edges : biasing_edges, graph, ids, path)
+        end
+    end
+    if opened_collider
+        push!(diagnostics, "Conditioning opens a collider on a backdoor path. This can induce M-bias.")
+    end
+    if opened_selection_collider
+        push!(diagnostics, "Conditioning opens a post-treatment collider on a non-causal path (selection bias).")
+    end
+    if open_latent_backdoor
+        push!(diagnostics, "An open backdoor path passes through an unmeasured variable.")
+    end
+    unique!(open_edges)
+    unique!(causal_edges)
+    unique!(biasing_edges)
+    unique!(blocked_edges)
+    return paths
+end
+
+function append_path_edges!(edges, graph, ids, path)
+    n = length(ids)
+    for index in 1:length(path)-1
+        a, b = path[index], path[index+1]
+        a > n && continue
+        if b > n
+            left, right = minmax(a, path[index+2])
+            push!(edges, (ids[left], ids[right], DAGMakie.Bidirected))
+        elseif has_edge(graph, a, b)
+            push!(edges, (ids[a], ids[b], DAGMakie.Directed))
+        else
+            push!(edges, (ids[b], ids[a], DAGMakie.Directed))
+        end
+    end
+    return edges
 end
 
 end # module

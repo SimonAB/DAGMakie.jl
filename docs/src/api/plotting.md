@@ -11,6 +11,24 @@ dagplot
 dagplot!
 ```
 
+### Plot an editable graph
+
+The positions supplied to the commands are used directly by Makie. The ID
+and query role remain attached to the same node when its label changes.
+
+```@example
+using DAGMakie, CairoMakie
+
+x, y = NodeID("x"), NodeID("y")
+state = DAGState()
+apply_command!(state, AddNode(x, "Exposure"; position = (0, 0)))
+apply_command!(state, AddNode(y, "Outcome"; position = (3, 1)))
+apply_command!(state, AddEdge(x, y))
+apply_command!(state, SetQuery(DAGQuery(exposure = [x], outcome = [y])))
+fig, _, _ = dagplot(state)
+fig
+```
+
 ## Convenience pattern functions
 
 ```@docs

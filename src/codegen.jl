@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MIT
+
+# Emit literals independently of arbitrary show methods and of the caller's imports.
+_julia_literal(value::Union{Nothing,Missing,Bool,String,Symbol}) = repr(value)
+_julia_literal(value::Union{Int8,Int16,Int32,Int64,Int128,UInt8,UInt16,UInt32,UInt64,UInt128}) =
+    "$(typeof(value))($(string(value)))"
+_julia_literal(value::Union{Float16,Float32,Float64}) =
+    isfinite(value) ? repr(value) : "$(typeof(value))($(string(Float64(value))))"
+function _julia_literal(value::Tuple)
+    arguments = join(map(_julia_literal, value), ", ")
+    return "(" * arguments * (length(value) == 1 ? ",)" : ")")
+end
+
+_julia_literal(value::Vector) = "[" * join(map(_julia_literal, value), ", ") * "]"
+
+function _julia_literal(value::Dict{Symbol})
+    entries = sort!(collect(value); by=first)
+    pairs = ["$(_julia_literal(key)) => $(_julia_literal(item))" for (key, item) in entries]
+    return "Dict{Symbol,Any}(" * join(pairs, ", ") * ")"
+end
+
+function _julia_literal(value)
+    throw(ArgumentError("Julia export cannot express metadata of type $(typeof(value))"))
+end
+
+_codegen_id(id::NodeID) = "DAGMakie.NodeID($(repr(id.value)))"
+
+function _codegen_dagmakie(io, state)
+    println(io, "import DAGMakie")
+    println(io, "state = let state = DAGMakie.DAGState(; graph_kind=$(repr(state.semantics.graph_kind)))")
+    for id in state.semantics.order
+        node = state.semantics.nodes[id]
+        arguments = "$(_codegen_id(id)), $(repr(node.label))"
+        options = ["position=$(_julia_literal(state.layout[id]))"]
+        node.node_type != Observed && push!(options, "node_type=DAGMakie.$(node.node_type)")
+        isempty(node.metadata) || push!(options, "metadata=$(_julia_literal(node.metadata))")
+        println(io, "    DAGMakie.apply_command!(state, DAGMakie.AddNode(",
+                arguments, "; ", join(options, ", "), "))")
+    end
+    for edge in state.semantics.edges
+        arguments = "$(_codegen_id(edge.src)), $(_codegen_id(edge.dst))"
+        options = String[]
+        edge.edge_type != Directed && push!(options, "edge_type=DAGMakie.$(edge.edge_type)")
+        edge.lag === nothing || push!(options, "lag=$(edge.lag)")
+        isempty(edge.metadata) || push!(options, "metadata=$(_julia_literal(edge.metadata))")
+        suffix = isempty(options) ? "" : "; " * join(options, ", ")
+        println(io, "    DAGMakie.apply_command!(state, DAGMakie.AddEdge(", arguments, suffix, "))")
+    end
+    roles = String[]
+    for role in (:exposure, :outcome, :conditioning, :latent, :intervention_preview)
+        ids = getproperty(state.query, role)
+        isempty(ids) || push!(roles, "$role=[" * join(map(_codegen_id, ids), ", ") * "]")
+    end
+    if !isempty(roles)
+        println(io, "    query = DAGMakie.DAGQuery(; ", join(roles, ", "), ")")
+        println(io, "    DAGMakie.apply_command!(state, DAGMakie.SetQuery(query))")
+    end
+    println(io, "    empty!(state.history.undo)")
+    println(io, "    state")
+    println(io, "end")
+end
+
+function _codegen_causaldynamics(io, state)
+    state.semantics.graph_kind == :dag ||
+        throw(ArgumentError("CausalDynamics graph export requires graph_kind=:dag"))
+    edges = state.semantics.edges
+    all(edge -> edge.lag === nothing && edge.edge_type in (Directed, Bidirected), edges) ||
+        throw(ArgumentError("CausalDynamics graph export requires unlagged directed or bidirected edges"))
+    order = state.semantics.order
+    index = Dict(id => i for (i, id) in enumerate(order))
+    n_vertices = length(order) + count(edge -> edge.edge_type == Bidirected, edges)
+    println(io, "import CausalDynamics")
+    println(io, "graph = CausalDynamics.CausalGraph(", n_vertices, ")")
+    for (i, id) in enumerate(order)
+        node = state.semantics.nodes[id]
+        println(io, "CausalDynamics.set_node_prop!(graph, $i, :name, ", repr(Symbol(id.value)), ")")
+        println(io, "CausalDynamics.set_node_prop!(graph, $i, :label, ", repr(node.label), ")")
+        println(io, "CausalDynamics.set_node_prop!(graph, $i, :position, ",
+                _julia_literal(state.layout[id]), ")")
+    end
+    latent = Int[index[id] for id in state.query.latent]
+    next_latent = length(order) + 1
+    for edge in edges
+        src, dst = index[edge.src], index[edge.dst]
+        if edge.edge_type == Directed
+            println(io, "CausalDynamics.add_edge!(graph, $src, $dst)")
+        else
+            println(io, "CausalDynamics.add_edge!(graph, $next_latent, $src)")
+            println(io, "CausalDynamics.add_edge!(graph, $next_latent, $dst)")
+            push!(latent, next_latent)
+            next_latent += 1
+        end
+    end
+    for i in latent
+        println(io, "CausalDynamics.set_node_prop!(graph, $i, :latent, true)")
+    end
+    for role in (:exposure, :outcome, :conditioning)
+        ids = Int[index[id] for id in getproperty(state.query, role)]
+        println(io, "CausalDynamics.set_prop!(graph, :$role, ", repr(ids), ")")
+    end
+    println(io, "graph")
+end
+
+"""
+    to_julia_code(state; target=:dagmakie) -> String
+
+Generate Julia source for the current graph. The `:dagmakie` script reconstructs
+the editable state using validated commands and starts a new undo history.
+Metadata may contain scalar Julia literals, tuples, vectors and symbol-keyed
+dictionaries.
+
+The `:causaldynamics` script returns a static `CausalGraph`. It represents each
+bidirected edge as its own latent common parent and records query roles as graph
+properties. The script describes the graph and positions, with optional
+mechanisms, arbitrary metadata and intervention previews left in the source state.
+
+```julia
+code = to_julia_code(from_dagitty("dag { X -> Y }"))
+```
+"""
+function to_julia_code(state::DAGState; target::Symbol=:dagmakie)
+    io = IOBuffer()
+    if target == :dagmakie
+        _codegen_dagmakie(io, state)
+    elseif target == :causaldynamics
+        _codegen_causaldynamics(io, state)
+    else
+        throw(ArgumentError("Unknown Julia export target $(repr(target))"))
+    end
+    return String(take!(io))
+end

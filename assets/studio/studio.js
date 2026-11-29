@@ -1,0 +1,462 @@
+/* SPDX-License-Identifier: MIT */
+function mountStudio(host, commands, responses) {
+    const ns = "http://www.w3.org/2000/svg";
+    const controller = new AbortController();
+    const listen = (element, event, callback) =>
+        element.addEventListener(event, callback, {signal:controller.signal});
+    const html = (tag, label) => {
+        const element = document.createElement(tag);
+        if (label) element.textContent = label;
+        return element;
+    };
+    const svg = (tag, attributes = {}) => {
+        const element = document.createElementNS(ns, tag);
+        set(element, attributes);
+        return element;
+    };
+    const set = (element, attributes) => {
+        for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+    };
+    const toolbar = html("div");
+    toolbar.className = "dag-studio-toolbar";
+    const status = html("output");
+    status.setAttribute("aria-live", "polite");
+    const previewStatus = html("output");
+    previewStatus.setAttribute("aria-live", "polite");
+    const canvas = svg("svg", {viewBox:"-6 -4 12 8", role:"group", "aria-label":"Causal graph"});
+    canvas.classList.add("dag-studio-canvas");
+    const defs = svg("defs");
+    const prefix = "arrow-" + crypto.randomUUID();
+    for (const [colour, suffix] of [["#485464","regular"],["#977653","blocked"],["#2a7f62","causal"],["#ad344c","open"],["#527088","ghost"]]) {
+        const marker = svg("marker", {id:prefix + "-" + suffix, viewBox:"0 0 10 10", refX:9, refY:5,
+            markerWidth:6, markerHeight:6, orient:"auto-start-reverse"});
+        marker.append(svg("path", {d:"M 0 0 L 10 5 L 0 10 z", fill:colour}));
+        defs.append(marker);
+    }
+    const links = svg("g");
+    const vertices = svg("g");
+    const ghost = svg("line", {class:"dag-studio-ghost", "vector-effect":"non-scaling-stroke", visibility:"hidden",
+        "marker-end":"url(#" + prefix + "-ghost)"});
+    canvas.append(defs, links, ghost, vertices);
+    canvas.setAttribute("aria-description","Drag nodes to move them. Hold Shift while dragging between nodes to add an edge.");
+    let state;
+    let selectedNode, selectedEdge, mode, drag, frame, pending;
+    let sequence = 0;
+    let latestPreview = 0;
+    let radius = 0.3;
+    let hovered = null;
+    let dirty = false;
+    function button(container, label, callback) {
+        const control = html("button",label);
+        control.type = "button";
+        listen(control,"click",callback);
+        container.append(control);
+        return control;
+    }
+    const add = button(toolbar,"Add node",() => {
+        mode = mode === "add" ? null : "add";
+        add.setAttribute("aria-pressed", Boolean(mode));
+    });
+    const edgeType = html("select");
+    edgeType.setAttribute("aria-label","Edge type");
+    for (const [label,value] of [["Directed edge","Directed"],["Bidirected edge","Bidirected"]]) {
+        const option = html("option",label);
+        option.value = value;
+        edgeType.append(option);
+    }
+    toolbar.append(edgeType);
+    const estimand = html("select");
+    estimand.setAttribute("aria-label","Target estimand");
+    for (const [label,value] of [["Total effect","total"],["Direct effect","direct"]]) {
+        const option = html("option",label);
+        option.value = value;
+        estimand.append(option);
+    }
+    listen(estimand,"change",() => send("set_estimand",{estimand:estimand.value}));
+    toolbar.append(estimand);
+    const undo = button(toolbar,"Undo",() => send("undo"));
+    const redo = button(toolbar,"Redo",() => send("redo"));
+    button(toolbar,"Fit graph",() => { fit(); draw(); });
+    button(toolbar,"SVG",() => send("export_svg"));
+    button(toolbar,"PDF",() => send("export_pdf"));
+
+    const controls = html("div");
+    controls.className = "dag-studio-toolbar";
+    const label = html("input");
+    label.placeholder = "Node label";
+    label.setAttribute("aria-label","Node label");
+    listen(label,"change",() => {
+        if (selectedNode) send("rename_node",{id:selectedNode,label:label.value});
+    });
+    controls.append(label);
+    const roleButtons = {};
+    for (const [role,title] of [["exposure","Exposure"],["outcome","Outcome"],["conditioning","Condition"],
+                                ["latent","Latent"],["intervention_preview","Preview do(·)"]]) {
+        roleButtons[role] = button(controls,title,() => {
+            if (selectedNode) send("toggle_role",{id:selectedNode,role});
+        });
+    }
+    const remove = button(controls,"Remove",() => {
+        if (selectedNode) send("remove_node",{id:selectedNode});
+        else if (selectedEdge) send("remove_edge",selectedEdge);
+    });
+
+    const drawer = html("details");
+    drawer.append(html("summary","Graph code"));
+    const codeType = html("select");
+    codeType.setAttribute("aria-label","Graph code format");
+    for (const value of ["DAGitty","Julia"]) codeType.append(html("option",value));
+    const code = html("textarea");
+    code.rows = 12;
+    code.spellcheck = false;
+    code.setAttribute("aria-label","Graph code");
+    const codeStatus = html("output");
+    listen(code,"input",() => { dirty = true; });
+    listen(codeType,"change",() => { dirty = false; updateCode(); });
+    drawer.append(codeType);
+    button(drawer,"Apply code",() => send(codeType.value === "Julia" ? "import_julia" : "import_dagitty",
+                                         {code:code.value}));
+    button(drawer,"Reset code",() => { dirty = false; updateCode(); });
+    drawer.append(code,codeStatus);
+    host.classList.add("dag-studio");
+    const hint = html("p","Drag to move a node. Hold Shift and drag between nodes to add an edge.");
+    hint.className = "dag-studio-hint";
+    const legend = html("div");
+    legend.className = "dag-studio-legend";
+    legend.setAttribute("aria-label","Diagram legend");
+    const nodeLegend = (cls, text) => {
+        const item = html("span");
+        item.className = "dag-studio-legend-item";
+        const icon = svg("svg", {viewBox:"0 0 18 18", width:"16", height:"16", "aria-hidden":"true"});
+        const group = svg("g", {class:"dag-studio-node " + cls});
+        group.append(svg("circle", {cx:"9", cy:"9", r:"6"}));
+        icon.append(group);
+        item.append(icon, html("span", text));
+        return item;
+    };
+    const edgeLegend = (cls, text) => {
+        const item = html("span");
+        item.className = "dag-studio-legend-item";
+        const icon = svg("svg", {viewBox:"0 0 26 12", width:"24", height:"12", "aria-hidden":"true"});
+        icon.append(svg("line", {x1:"1", y1:"6", x2:"25", y2:"6", class:"dag-studio-link " + cls}));
+        item.append(icon, html("span", text));
+        return item;
+    };
+    legend.append(
+        nodeLegend("exposure", "Exposure"),
+        nodeLegend("outcome", "Outcome"),
+        nodeLegend("conditioned", "Conditioned"),
+        nodeLegend("latent", "Latent"),
+        edgeLegend("causal", "Causal path"),
+        edgeLegend("open", "Biasing path"),
+        edgeLegend("blocked", "Blocked path"),
+        edgeLegend("removed", "do(·) severed"),
+    );
+    host.append(toolbar,hint,canvas,legend,controls,status,previewStatus,drawer);
+
+    const points = new Map();
+    const nodeElements = new Map();
+    let edgeElements = [];
+    function fit() {
+        if (!state.nodes.length) {
+            radius = 0.3;
+            canvas.setAttribute("viewBox","-6 -4 12 8");
+            return;
+        }
+        const xs = state.nodes.map(n=>n.position[0]);
+        const ys = state.nodes.map(n=>-n.position[1]);
+        const left = Math.min(...xs), top = Math.min(...ys);
+        const span = Math.max(Math.max(...xs)-left, Math.max(...ys)-top, 4);
+        radius = span * 0.035;
+        const padding = span * 0.15;
+        const width = Math.max(Math.max(...xs)-left,span/2);
+        const height = Math.max(Math.max(...ys)-top,span/2);
+        canvas.setAttribute("viewBox",`${left-padding} ${top-padding} ${width+2*padding} ${height+2*padding}`);
+    }
+
+    function render() {
+        links.replaceChildren();
+        vertices.replaceChildren();
+        points.clear();
+        nodeElements.clear();
+        edgeElements = state.edges.map(edge => {
+            const colour = "regular";
+            const line = svg("path",{class:"dag-studio-link " + colour, "vector-effect":"non-scaling-stroke",
+                "marker-end":"url(#" + prefix + "-" + colour + ")"});
+            if (edge.type === "Bidirected") line.setAttribute("marker-start","url(#" + prefix + "-" + colour + ")");
+            if (state.query.intervention_preview.includes(edge.dst) ||
+                (edge.type === "Bidirected" && state.query.intervention_preview.includes(edge.src))) {
+                line.classList.add("removed");
+            }
+            if (state.query.latent.includes(edge.src) || state.query.latent.includes(edge.dst)) {
+                line.classList.add("latent-edge");
+            }
+            line.classList.toggle("selected",Boolean(sameEdge(selectedEdge,edge)));
+            line.addEventListener("pointerdown",e => {
+                e.stopPropagation();
+                selectedNode = null;
+                selectedEdge = edge;
+                updateControls();
+                for (const [other,shape] of edgeElements) shape.classList.toggle("selected",sameEdge(other,edge));
+            });
+            links.append(line);
+            return [edge,line];
+        });
+        for (const node of state.nodes) {
+            const id = node.id;
+            points.set(id,{x:node.position[0],y:-node.position[1]});
+            const group = svg("g", {"data-node":id,tabindex:0,role:"button","aria-label":node.label});
+            group.classList.add("dag-studio-node");
+            if (state.query.exposure.includes(id)) group.classList.add("exposure");
+            if (state.query.outcome.includes(id)) group.classList.add("outcome");
+            if (state.query.latent.includes(id)) group.classList.add("latent");
+            if (state.query.conditioning.includes(id)) group.classList.add("conditioned");
+            const circle = svg("circle",{"vector-effect":"non-scaling-stroke"});
+            const text = svg("text",{"text-anchor":"middle","pointer-events":"none"});
+            text.textContent = node.label;
+            group.append(circle,text);
+            group.addEventListener("keydown",event => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    select(id);
+                }
+            });
+            vertices.append(group);
+            nodeElements.set(id,{group,circle,text});
+        }
+        if (!nodeElements.has(selectedNode)) selectedNode = null;
+        if (!state.edges.some(edge=>sameEdge(selectedEdge,edge))) selectedEdge = null;
+        draw();
+        highlight(state.identification);
+        updateControls();
+        updateCode();
+        status.textContent = describe(state.identification);
+    }
+
+    function describe(identification) {
+        if (!identification) return "";
+        const {status,strategy,diagnostics,adjustment_sets,mediators} = identification;
+        const name = id => state.nodes.find(node => node.id === id)?.label || id;
+        if (status === "identified") {
+            const x = state.query?.exposure?.[0] ? name(state.query.exposure[0]) : "exposure";
+            const y = state.query?.outcome?.[0] ? name(state.query.outcome[0]) : "outcome";
+            const variables = strategy === "frontdoor" ? mediators : adjustment_sets[0];
+            const setText = variables?.length ? "{" + variables.map(name).join(", ") + "}" : "∅";
+            let headline;
+            if (strategy === "direct_zero") {
+                headline = "Controlled direct effect of " + x + " on " + y + " is zero (no direct edge " + x + " → " + y + ").";
+            } else if (strategy === "direct_adjustment") {
+                headline = variables?.length
+                    ? "Controlled direct effect of " + x + " on " + y + " is identifiable by adjustment; minimal adjustment set: " + setText + "."
+                    : "Controlled direct effect of " + x + " on " + y + " is identifiable with no adjustment needed (∅ blocks all non-direct paths).";
+            } else if (strategy === "frontdoor") {
+                headline = "Total effect of " + x + " on " + y + " is identifiable via the frontdoor criterion through " + setText + ".";
+            } else if (strategy === "backdoor") {
+                headline = variables?.length
+                    ? "Total effect of " + x + " on " + y + " is identifiable via the backdoor criterion; minimal adjustment set: " + setText + "."
+                    : "Total effect of " + x + " on " + y + " is identifiable with no adjustment needed (∅ satisfies the backdoor criterion).";
+            } else {
+                headline = "Total effect of " + x + " on " + y + " is identifiable by covariate adjustment for " + setText + ".";
+            }
+            return [headline,...diagnostics].join(" ");
+        }
+        return diagnostics.join(" ");
+    }
+    const edgeKey = (src,dst,type) => JSON.stringify(
+        type === "Bidirected" && dst < src ? [dst,src,type] : [src,dst,type]
+    );
+    function highlight(identification) {
+        const highlighted = new Map();
+        const paths = identification?.paths || {};
+        for (const [kind, style] of [["blocked","blocked"],["biasing","open"],["causal","causal"]]) {
+            for (const [src,dst,type] of paths[kind] || []) {
+                highlighted.set(edgeKey(src,dst,type), style);
+            }
+        }
+        if (!paths.causal && !paths.biasing) {
+            for (const [src,dst,type] of paths.open || []) {
+                highlighted.set(edgeKey(src,dst,type), "open");
+            }
+        }
+        for (const [edge,path] of edgeElements) {
+            const colour = highlighted.get(edgeKey(edge.src,edge.dst,edge.type)) || "regular";
+            path.classList.toggle("causal",colour === "causal");
+            path.classList.toggle("open",colour === "open");
+            path.classList.toggle("blocked",colour === "blocked");
+            const marker = "url(#" + prefix + "-" + colour + ")";
+            path.setAttribute("marker-end",marker);
+            if (edge.type === "Bidirected") path.setAttribute("marker-start",marker);
+        }
+    }
+
+    function sameEdge(first,second) {
+        return first && second && first.src === second.src && first.dst === second.dst
+            && first.type === second.type && first.lag === second.lag;
+    }
+    function draw(movedID) {
+        for (const [id,{group,circle,text}] of nodeElements) {
+            if (movedID && id !== movedID) continue;
+            const {x,y} = points.get(id);
+            group.setAttribute("transform",`translate(${x} ${y})`);
+            circle.setAttribute("r",radius);
+            set(text,{y:radius*2.06,"font-size":radius*0.92});
+        }
+        for (const [edge,path] of edgeElements) {
+            if (movedID && movedID !== edge.src && movedID !== edge.dst) continue;
+            const a = points.get(edge.src), b = points.get(edge.dst);
+            const dx = b.x-a.x, dy = b.y-a.y;
+            const length = Math.hypot(dx,dy) || 1;
+            const ux = dx/length, uy = dy/length;
+            const x1 = a.x + ux*radius, y1 = a.y + uy*radius;
+            const x2 = b.x - ux*radius, y2 = b.y - uy*radius;
+            const bow = edge.type === "Bidirected" ? Math.max(radius,length/6) : 0;
+            const d = edge.src === edge.dst
+                ? `M ${a.x-radius/2} ${a.y-radius/2} c ${-radius*2} ${-radius*3} ${radius*3} ${-radius*3} ${radius} 0`
+                : `M ${x1} ${y1} Q ${(x1+x2)/2-uy*bow} ${(y1+y2)/2+ux*bow} ${x2} ${y2}`;
+            path.setAttribute("d",d);
+        }
+    }
+    function updateControls() {
+        for (const [id,{group}] of nodeElements) group.classList.toggle("selected",id === selectedNode);
+        for (const [edge,path] of edgeElements) path.classList.toggle("selected",sameEdge(selectedEdge,edge));
+        label.disabled = !selectedNode;
+        label.value = state.nodes.find(n=>n.id === selectedNode)?.label || "";
+        for (const [role,control] of Object.entries(roleButtons)) {
+            control.disabled = !selectedNode;
+            control.setAttribute("aria-pressed",state.query[role].includes(selectedNode));
+        }
+        remove.disabled = !selectedNode && !selectedEdge;
+        estimand.value = state.query.estimand || "total";
+        undo.disabled = !state.undo;
+        redo.disabled = !state.redo;
+    }
+    function updateCode() {
+        if (!state || dirty) return;
+        const output = codeType.value === "Julia" ? state.julia : state.dagitty;
+        if (!output) return;
+        code.value = output.text;
+        codeStatus.textContent = output.error || "";
+    }
+    function select(id) {
+        selectedNode = id;
+        selectedEdge = null;
+        updateControls();
+    }
+    function send(op, fields={}) {
+        if (!state || pending) return;
+        const request = ++sequence;
+        if (op === "preview_edge") latestPreview = request;
+        else {
+            pending = {request,op};
+            host.setAttribute("aria-busy","true");
+            latestPreview = 0;
+        }
+        commands.notify(JSON.stringify({version:1,request,revision:state.revision,op,...fields}));
+    }
+    function receive(raw) {
+        if (!host.isConnected) return false;
+        const message = JSON.parse(raw);
+        if (pending && pending.request === message.request) {
+            if (!message.error && pending.op.startsWith("import_")) dirty = false;
+            pending = null;
+            host.setAttribute("aria-busy","false");
+        }
+        const incoming = message.snapshot;
+        if (incoming) {
+            const refit = !state || state.nodes.length === 0 || message.imported;
+            state = incoming;
+            if (refit) fit();
+            render();
+        }
+        if (message.request === latestPreview && latestPreview) {
+            previewStatus.textContent = message.error || describe(message.preview);
+            if (message.preview) highlight(message.preview);
+        } else if (message.error && incoming) status.textContent = message.error;
+        if (message.download) {
+            const {format,data} = message.download;
+            const bytes = Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+            const blob = new Blob([bytes],{type:format === "svg" ? "image/svg+xml" : "application/pdf"});
+            const url = URL.createObjectURL(blob);
+            const link = html("a");
+            link.href = url;
+            link.download = "dag." + format;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        return true;
+    }
+    const point = event => new DOMPoint(event.clientX,event.clientY).matrixTransform(canvas.getScreenCTM().inverse());
+    const target = event => document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-node]")?.dataset.node;
+    listen(canvas,"pointerdown",event => {
+        if (!state || pending || event.button !== 0) return;
+        const id = target(event);
+        const p = point(event);
+        if (!id && mode === "add") {
+            const newID = crypto.randomUUID();
+            mode = null;
+            add.setAttribute("aria-pressed","false");
+            send("add_node",{id:newID,label:"Node " + (state.nodes.length+1),position:[p.x,-p.y]});
+            return;
+        }
+        if (!id) { select(null); return; }
+        select(id);
+        drag = {id,edge:event.shiftKey,startX:event.clientX,startY:event.clientY,moved:false};
+        canvas.setPointerCapture(event.pointerId);
+        event.preventDefault();
+    });
+    listen(canvas,"pointermove",event => {
+        if (!drag) return;
+        if (Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<3 && !drag.moved) return;
+        drag.moved = true;
+        const p = point(event);
+        if (drag.edge) {
+            const a = points.get(drag.id);
+            set(ghost,{visibility:"visible",x1:a.x,y1:a.y,x2:p.x,y2:p.y});
+            const dst = target(event);
+            if (dst !== hovered) {
+                hovered = dst;
+                previewStatus.textContent = "";
+                latestPreview = 0;
+                highlight(state.identification);
+                if (dst && dst !== drag.id) send("preview_edge",{src:drag.id,dst,type:edgeType.value});
+            }
+        } else {
+            points.set(drag.id,p);
+            if (!frame) {
+                const id = drag.id;
+                frame = requestAnimationFrame(() => { frame=0; draw(id); });
+            }
+        }
+    });
+    function release(event,cancel) {
+        if (!drag) return;
+        if (!cancel && drag.moved) {
+            if (drag.edge) {
+                const dst = target(event);
+                if (dst && dst !== drag.id) send("add_edge",{src:drag.id,dst,type:edgeType.value});
+            } else {
+                const p = point(event);
+                send("move_node",{id:drag.id,position:[p.x,-p.y]});
+            }
+        } else if (cancel && drag.moved && !drag.edge) {
+            const node = state.nodes.find(n=>n.id===drag.id);
+            points.set(drag.id,{x:node.position[0],y:-node.position[1]});
+            draw();
+        }
+        drag = null;
+        hovered = null;
+        latestPreview = 0;
+        ghost.setAttribute("visibility","hidden");
+        highlight(state.identification);
+        previewStatus.textContent = "";
+    }
+    listen(canvas,"pointerup",event => release(event,false));
+    listen(canvas,"pointercancel",event => release(event,true));
+    function dispose() {
+        controller.abort();
+        if (frame) cancelAnimationFrame(frame);
+    }
+    listen(window,"pagehide",dispose);
+    responses.on(receive);
+    receive(responses.value);
+}

@@ -28,6 +28,30 @@ edge
 DAGSpec
 ```
 
+### Editable graph state
+
+```@docs
+NodeID
+DAGState
+DAGNodeState
+node_state
+DAGEdgeState
+DAGQuery
+derive_graph
+Command
+StateDiff
+apply_command!
+AddNode
+RemoveNode
+MoveNode
+RenameNode
+AddEdge
+RemoveEdge
+SetQuery
+Undo
+Redo
+```
+
 ### Mixed graphs
 
 ```@docs
@@ -75,4 +99,13 @@ adjacency_to_graph
 graph_from_edges
 get_node_positions
 graph_extent
+```
+
+## Interchange
+
+```@docs
+from_dagitty
+to_dagitty
+to_julia_code
+from_julia_code
 ```

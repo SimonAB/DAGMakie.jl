@@ -7,9 +7,9 @@ Plot directed acyclic and related causal graphs with Makie, building on
 GraphMakie.jl. Defaults omit axes and grids; helpers cover common causal
 diagram conventions, bidirected confounding, and display-only `do(·)` surgery.
 
-Identification (d-separation, adjustment sets) belongs in CausalInference.jl;
-executable SCMs belong in CausalDynamics.jl. Optional convenience plots that
-call CausalInference activate via `using CausalInference`.
+Validated commands edit graph state and preserve a history. Optional extensions
+connect the same state to CausalInference and CausalDynamics for identification,
+and to Bonito for browser editing. Executable SCMs belong to CausalDynamics.
 
 Layouts are deterministic for DAGs; themes (`dag_theme`, …) control stroke and
 spacing. Pattern constructors include chain, fork, collider, and confounding.
@@ -63,6 +63,8 @@ using NetworkLayout
 # Include source files
 include("themes.jl")
 include("types.jl")
+include("state.jl")
+include("commands.jl")
 include("auto_align.jl")
 include("layout.jl")
 include("utils.jl")
@@ -76,6 +78,12 @@ include("interventions.jl")
 include("smart.jl")
 include("temporal_smart.jl")
 include("dagplot.jl")
+include("dagplot_state.jl")
+include("dagitty_io.jl")
+include("codegen.jl")
+include("julia_import.jl")
+include("identification_query.jl")
+include("studio.jl")
 include("visual_grammar.jl")
 
 # =============================================================================
@@ -84,6 +92,14 @@ include("visual_grammar.jl")
 
 # Main plotting functions
 export dagplot, dagplot!
+
+# Editable graph state
+export from_dagitty, to_dagitty, to_julia_code, from_julia_code
+export evaluate_query, preview_command, dag_studio
+export NodeID, DAGState, DAGNodeState, DAGEdgeState, DAGQuery, derive_graph
+export node_state
+export Command, StateDiff, apply_command!
+export AddNode, RemoveNode, MoveNode, RenameNode, AddEdge, RemoveEdge, SetQuery, Undo, Redo
 
 # Convenience pattern functions
 export dagplot_chain, dagplot_fork, dagplot_collider

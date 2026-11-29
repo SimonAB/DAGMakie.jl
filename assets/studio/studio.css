@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: MIT */
+.dag-studio {
+    max-width: 980px;
+    margin: 2rem auto;
+    padding: 0 1rem;
+    color: #24303d;
+    font: 1rem/1.45 system-ui, sans-serif;
+}
+.dag-studio-toolbar { display:flex; flex-wrap:wrap; gap:.45rem; margin:.55rem 0; }
+.dag-studio :is(button,input,select,textarea) {
+    color:inherit;
+    background:#fff;
+    border:1px solid #9ba9b8;
+    border-radius:.25rem;
+    font:inherit;
+    padding:.3rem .5rem;
+}
+.dag-studio button:disabled { opacity:.5; }
+.dag-studio button[aria-pressed=true] { background:#d9e8f3; border-color:#356183; }
+.dag-studio-canvas {
+    width:100%;
+    height:clamp(300px,58vh,620px);
+    border:1px solid #b6c2ce;
+    border-radius:.4rem;
+    background:#f8fafc;
+    touch-action:none;
+    user-select:none;
+}
+.dag-studio-node { cursor:grab; }
+.dag-studio-node circle { fill:#fff; stroke:#485464; stroke-width:2; }
+.dag-studio-node.exposure circle { fill:#d9e8f3; stroke:#245a85; }
+.dag-studio-node.outcome circle { fill:#f5dfde; stroke:#96394c; }
+.dag-studio-node.latent circle { stroke-dasharray:4 3; }
+.dag-studio-node.conditioned circle { stroke-width:4; }
+.dag-studio-node.selected circle { fill:#f8e7a8; }
+.dag-studio-node text { fill:#24303d; }
+.dag-studio-link { stroke:#485464; stroke-width:1.7; fill:none; cursor:pointer; }
+.dag-studio-link.causal { stroke:#2a7f62; stroke-width:2.6; }
+.dag-studio-link.open { stroke:#ad344c; stroke-width:3; }
+.dag-studio-link.blocked { stroke:#977653; stroke-dasharray:4 4; }
+.dag-studio-link.latent-edge { stroke-dasharray:5 3; }
+.dag-studio-link.removed { opacity:.3; stroke-dasharray:4 5; }
+.dag-studio-link.selected { stroke-width:4; }
+.dag-studio-ghost { stroke:#527088; stroke-width:2; stroke-dasharray:6 4; pointer-events:none; }
+.dag-studio details { margin-top:1rem; }
+.dag-studio summary { cursor:pointer; margin-bottom:.5rem; }
+.dag-studio textarea { display:block; width:100%; box-sizing:border-box; font-family:monospace; margin:.4rem 0; }
+.dag-studio output { display:block; }
+.dag-studio-hint { margin:.3rem 0; color:#485464; font-size:.9rem; }
+.dag-studio-legend {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:.45rem .95rem;
+    margin:.4rem 0 .2rem;
+    color:#485464;
+    font-size:.85rem;
+}
+.dag-studio-legend-item { display:inline-flex; align-items:center; gap:.3rem; }
+.dag-studio-legend svg { flex:none; overflow:visible; }

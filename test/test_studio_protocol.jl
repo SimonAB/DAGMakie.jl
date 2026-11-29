@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+
+using Test, DAGMakie
+import Bonito, CairoMakie, CausalInference
+
+@testset "Studio JSON protocol" begin
+    ext = Base.get_extension(DAGMakie, :DAGMakieBonitoExt)
+    initial = from_dagitty("dag { Z [pos=\"0,2\"]; X [exposure]; Y [outcome]; U [latent]; Z -> X; X -> Y }")
+    a, b = ext.StudioSession(initial), ext.StudioSession(initial)
+    revision = initial.revision
+    function request(studio, op; revision=studio.state.revision, version=1, fields...)
+        raw = Bonito.JSON.json((; version, request=1, revision, op, fields...))
+        return Bonito.JSON.parse(Bonito.JSON.json(ext.studio_request(studio, raw)))
+    end
+    moved = request(a, "move_node"; id="X", position=[4.3,-2.2])
+    @test moved["snapshot"]["revision"] == revision + 1
+    @test moved["snapshot"]["semantic_revision"] == initial.semantic_revision
+    @test moved["diff"] == Dict("semantics"=>false,"query"=>false,"layout"=>true)
+    @test a.state.layout[NodeID("X")] == (4.3,-2.2)
+    @test b.state.layout == initial.layout
+    @test haskey(request(a,"undo";revision), "error")
+    @test haskey(request(a,"undo";version=2), "error")
+    @test haskey(request(a,"move_node"; id="X",position=Any[false,0]), "error")
+    @test haskey(request(a,"add_edge";src="Y",dst="X"), "error")
+    @test a.state.revision == revision + 1
+    preview = request(a,"preview_edge";src="Z",dst="Y")
+    @test haskey(preview, "preview")
+    @test a.state.revision == revision + 1
+    @test length(a.state.semantics.edges) == 2
+    @test haskey(request(a,"toggle_role";id="Z",role="conditioning"), "snapshot")
+    @test a.state.query.conditioning == [NodeID("Z")]
+    @test initial.semantics.nodes[NodeID("U")].node_type == Observed
+    @test haskey(request(a,"undo"), "snapshot")
+    @test isempty(a.state.query.conditioning)
+    @test haskey(request(a,"redo"), "snapshot")
+    @test a.state.query.conditioning == [NodeID("Z")]
+    @test haskey(request(a,"import_dagitty";code="dag { W }"), "snapshot")
+    @test a.state.semantics.order == [NodeID("W")]
+    @test haskey(request(a,"undo"), "snapshot")
+    @test a.state.semantics.order == initial.semantics.order
+    @test haskey(request(a,"import_julia";code=to_julia_code(initial)), "snapshot")
+    @test haskey(request(a,"import_julia";code="error(\"must never run\")"), "error")
+    for format in ("svg","pdf")
+        reply = request(a, "export_" * format)
+        mimebytes = Bonito.base64decode(reply["download"]["data"])
+        @test startswith(String(mimebytes[1:4]), format == "svg" ? "<?xm" : "%PDF")
+    end
+    session = Bonito.Session(Bonito.NoConnection(); asset_server=Bonito.NoServer())
+    commands, _ = ext.studio_observables(session, initial)
+    @test !isempty(Bonito.Observables.listeners(commands))
+    close(session)
+    @test isempty(Bonito.Observables.listeners(commands))
+end

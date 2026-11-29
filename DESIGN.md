@@ -1,30 +1,45 @@
-# DAGMakie.jl — design principles
+## DAGMakie.jl design principles
 
-This package is **visualisation only**: causal DAGs on GraphMakie/Makie, with optional highlighting tied to identification.
+DAGMakie provides editable causal graphs and publication figures on
+GraphMakie and Makie. Optional extensions connect the editable graph to
+browser editing and upstream identification.
 
-**Shared principles + Policy taxonomy:** [DESIGN_PRINCIPLES.md](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/DESIGN_PRINCIPLES.md)
+See the [shared design principles](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/DESIGN_PRINCIPLES.md)
+and the [Causal Workbench RFC](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/CAUSAL_WORKBENCH_RFC.md).
 
-## Role in the stack
+### Role in the stack
 
 ```
-Graph (+ optional IdentificationResult)  →  dagplot! / plot_identification_result  →  Figure
+Julia commands  →  DAGState  →  dagplot / optional studio / code export
+IdentificationResult  →  plot_identification_result  →  Figure
 ```
 
-DAGMakie does not identify effects, estimate them, or load data. It draws what the user or **CausalDynamics** already specified.
+Identification algorithms live in CausalDynamics and CausalInference.
+Their optional adapters translate editable graphs into upstream inputs and
+return certificates for the display.
 
-## Package-specific principles
+### Graph state and commands
 
-### Visualisation only
+- `DAGState` stores semantics, positions and query roles separately and keys
+  them by stable `NodeID`s. The integer-indexed graph is derived on demand.
+- Commands validate against the current revision, reject invalid edits
+  atomically and track undo/redo. Coordinate edits leave the semantic revision
+  intact.
+- Julia and DAGitty exports make the graph reproducible. The Bonito extension
+  is a client of the same command bus as Julia callers.
+- Coordinates are stored as Cartesian pairs. The SVG viewport converts its
+  downward screen axis at the view boundary. Makie receives positions in
+  derived vertex order and uses its usual `Point2f` representation.
 
-- No estimation, no adjustment-set computation in core—optional **CausalInference** / **CausalDynamics** extensions may **highlight** paths or nodes returned by upstream ID.
-- Default to **SVG-friendly** output (`CairoMakie`, responsive sizing) for HTML book builds.
+### Package-specific principles
 
-### Julia native graphics
+#### Julia native graphics
 
 - Build on the registry **Makie** and **GraphMakie** packages; keep causal-specific visual behaviour in DAGMakie.
-- API surface: **`dagplot!`**, style presets, convenience constructors (`dagplot_confounding`, …)—not a reimplementation of dagitty’s GUI.
+- Use `dagplot!`, style presets and convenience constructors for static
+  figures. Default to SVG-friendly output for HTML book builds.
 
-### Causal diagram conventions
+#### Causal diagram conventions
 
 - **Dashed outlines** for latent states in state-space diagrams; solid for observed and exogenous noise (see book `.cursorrules`).
 - **Layered DAG layout** for acyclic graphs; **SCC-aware** routing for feedback.
@@ -44,26 +59,28 @@ DAGMakie does not identify effects, estimate them, or load data. It draws what t
   roles may use Graphs alone; adjustment emphasis prefers CausalInference via
   the optional extension.
 
-### Lean and optional
+#### Lean and optional
 
-- Core plotting works with **Graphs + Makie** only.
-- Identification overlays (`plot_identification_result`, adjustment highlighting) live in **extensions** that load **CausalDynamics** when present.
+- Core plotting uses Graphs, Makie and GraphMakie with existing layout and
+  re-export dependencies.
+- Browser editing and upstream identification load through package extensions.
 - Keep load time low for users who only need a static figure.
 
-### Composable with the ecosystem
+#### Composable with the ecosystem
 
 - Accept standard **`Graphs.jl`** objects and label vectors; do not require a custom graph type.
 - **`plot_identification_result`** should accept **`IdentificationResult`** without mutating it.
 - Book chunks: separate **computation** and **`-viz`** chunks; DAGMakie figures echo variables from prior chunks.
 
-### Publication defaults
+#### Publication defaults
 
 - Sensible academic defaults: minimal chrome, readable fonts, steel-blue nodes, outer labels by default (`label_position=:inner` for in-node text).
 - Themes (**default**, **minimal**, **bold**, **presentation**) are data, not one-off magic numbers scattered through call sites.
 
-### What not to add
+#### Scope limits
 
-- Estimation, simulation, registry I/O, or hierarchical model fitting.
+- Estimation, Bayesian inference, SciML simulation, registry I/O and
+  hierarchical model fitting belong in their respective packages.
 - Whitehead glossary terms in export names or manuals. Occasion / enduring /
   constitutive / influence may appear when they display CausalDynamics roles;
   they must not invent a second ontology.
@@ -71,9 +88,10 @@ DAGMakie does not identify effects, estimate them, or load data. It draws what t
 - Plate / nested-unit **layout** may visualise CausalDynamics
   `unroll_hierarchical_dag` graphs; it must not invent generative nesting.
 
-## Adding a feature (workflow)
+### Adding a feature
 
-1. Is it purely visual? If it computes adjustment sets, it belongs in **CausalDynamics** with a thin plot hook here.
+1. Place edits and display behaviour in DAGMakie. Place adjustment-set
+   algorithms in an upstream identification package.
 2. Prefer **keyword options** and theme keys over new global state.
 3. Add a doc example with **`CairoMakie`** and a saved image under `docs/images/` when the visual is novel.
 4. Test layout/rendering smoke tests where feasible; avoid brittle pixel comparisons.

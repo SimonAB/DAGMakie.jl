@@ -5,10 +5,11 @@ CurrentModule = DAGMakie
 ```
 
 This page maps common biological study designs and causal questions to the right
-diagram type and `DAGMakie` helper. `DAGMakie` is **visualisation-only**: it
-draws causal diagrams and highlights paths or adjustment sets that you supply
-(or compute via [CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/)
-or [CausalInference.jl](https://github.com/mschauer/CausalInference.jl)).
+diagram type and `DAGMakie` helper. DAGMakie edits and draws causal diagrams,
+and can highlight paths or adjustment sets supplied directly or obtained from
+upstream packages.
+[CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/) ·
+[CausalInference.jl](https://github.com/mschauer/CausalInference.jl)
 
 ## Where this package fits
 
