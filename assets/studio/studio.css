@@ -47,6 +47,18 @@
 .dag-studio summary { cursor:pointer; margin-bottom:.5rem; }
 .dag-studio textarea { display:block; width:100%; box-sizing:border-box; font-family:monospace; margin:.4rem 0; }
 .dag-studio output { display:block; }
+.dag-studio-math-row {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:.6rem;
+    margin:.3rem 0 .45rem;
+}
+.dag-studio-math {
+    font: 1.05rem/1.45 "STIX Two Math", "Cambria Math", Georgia, serif;
+    color:#1f3a52;
+}
+.dag-studio-copy-latex { font-size:.82rem !important; padding:.18rem .45rem !important; }
 .dag-studio-hint { margin:.3rem 0; color:#485464; font-size:.9rem; }
 .dag-studio-legend {
     display:flex;

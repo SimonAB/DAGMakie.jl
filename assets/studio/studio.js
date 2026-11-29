@@ -21,6 +21,20 @@ function mountStudio(host, commands, responses) {
     toolbar.className = "dag-studio-toolbar";
     const status = html("output");
     status.setAttribute("aria-live", "polite");
+    const mathRow = html("div");
+    mathRow.className = "dag-studio-math-row";
+    const mathStatus = html("div");
+    mathStatus.className = "dag-studio-math";
+    let currentLatex = "";
+    const copyLatex = button(mathRow, "Copy LaTeX", () => {
+        if (!currentLatex || !navigator.clipboard) return;
+        navigator.clipboard.writeText(currentLatex).then(() => {
+            copyLatex.textContent = "Copied";
+            setTimeout(() => { copyLatex.textContent = "Copy LaTeX"; }, 1200);
+        });
+    });
+    copyLatex.className = "dag-studio-copy-latex";
+    mathRow.prepend(mathStatus);
     const previewStatus = html("output");
     previewStatus.setAttribute("aria-live", "polite");
     const canvas = svg("svg", {viewBox:"-6 -4 12 8", role:"group", "aria-label":"Causal graph"});
@@ -117,7 +131,7 @@ function mountStudio(host, commands, responses) {
     drawer.append(html("summary","Graph code"));
     const codeType = html("select");
     codeType.setAttribute("aria-label","Graph code format");
-    for (const value of ["DAGitty","Julia"]) codeType.append(html("option",value));
+    for (const value of ["Julia","DAGitty"]) codeType.append(html("option",value));
     const code = html("textarea");
     code.rows = 12;
     code.spellcheck = false;
@@ -164,7 +178,7 @@ function mountStudio(host, commands, responses) {
         edgeLegend("blocked", "Blocked path"),
         edgeLegend("removed", "do(·) severed"),
     );
-    host.append(toolbar,hint,canvas,legend,controls,status,previewStatus,drawer);
+    host.append(toolbar,hint,canvas,legend,controls,status,mathRow,previewStatus,drawer);
 
     const points = new Map();
     const nodeElements = new Map();
@@ -246,6 +260,90 @@ function mountStudio(host, commands, responses) {
         updateControls();
         updateCode();
         status.textContent = describe(state.identification);
+        renderMath(state.identification);
+    }
+
+    function renderMath(identification) {
+        mathStatus.replaceChildren();
+        currentLatex = "";
+        copyLatex.hidden = true;
+        if (!identification || identification.status !== "identified") return;
+        const mml = "http://www.w3.org/1998/Math/MathML";
+        const m = (tag, ...children) => {
+            const el = document.createElementNS(mml, tag);
+            for (const c of children) el.append(typeof c === "string" ? document.createTextNode(c) : c);
+            return el;
+        };
+        const mi = text => m(text.length === 1 ? "mi" : "mtext", text);
+        const mo = text => m("mo", text);
+        const mrow = (...children) => m("mrow", ...children);
+        const listRow = names => {
+            const items = [];
+            names.forEach((n, i) => {
+                if (i) items.push(mo(","));
+                items.push(mi(n));
+            });
+            return mrow(...items);
+        };
+        const paren = (...inner) => mrow(mo("("), ...inner, mo(")"));
+        const prob = (...inner) => mrow(m("mi", "P"), paren(...inner));
+        const doOp = name => mrow(m("mtext", "do"), paren(mi(name)));
+        const sumOver = names => m("msub", mo("∑"), listRow(names));
+        const texVar = s => s.length === 1 ? s : "\\text{" + s.replace(/([\\{}#$%&_^~])/g, "\\$1") + "}";
+
+        const {strategy, adjustment_sets, mediators} = identification;
+        const name = id => state.nodes.find(node => node.id === id)?.label || id;
+        const x = state.query?.exposure?.[0] ? name(state.query.exposure[0]) : "X";
+        const y = state.query?.outcome?.[0] ? name(state.query.outcome[0]) : "Y";
+        const vars = (strategy === "frontdoor" ? mediators : adjustment_sets?.[0]) || [];
+        const zNames = vars.map(name);
+        const tx = texVar(x), ty = texVar(y), tz = zNames.map(texVar).join(", ");
+
+        let expr;
+        if (strategy === "direct_zero") {
+            expr = mrow(m("mtext", "CDE"), paren(mi(x), mo("→"), mi(y)), mo("="), m("mn", "0"));
+            currentLatex = "\\operatorname{CDE}(" + tx + " \\to " + ty + ") = 0";
+        } else if (strategy === "direct_adjustment") {
+            if (zNames.length) {
+                const zSet = zNames.length > 1 ? mrow(mo("{"), listRow(zNames), mo("}")) : mi(zNames[0]);
+                const gSub = m("msub", m("mi", "G"), mrow(mi(x), mo("→"), mi(y)));
+                expr = mrow(
+                    paren(mi(x), mo("⊥"), mi(y), mo("|"), zSet),
+                    m("mtext", "\u00A0in\u00A0"),
+                    m("mi", "G"), mo("\\"), mrow(mo("{"), mi(x), mo("→"), mi(y), mo("}")),
+                );
+                currentLatex = "(" + tx + " \\perp\\!\\!\\!\\perp " + ty + " \\mid " +
+                    (zNames.length > 1 ? "\\{" + tz + "\\}" : tz) + ")_{G \\setminus \\{" + tx + " \\to " + ty + "\\}}";
+            } else {
+                expr = mrow(prob(mi(y), mo("|"), doOp(x)), mo("="), prob(mi(y), mo("|"), mi(x)));
+                currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = P(" + ty + " \\mid " + tx + ")";
+            }
+        } else if (strategy === "frontdoor") {
+            const xp = m("msup", mi(x), mo("′"));
+            expr = mrow(
+                prob(mi(y), mo("|"), doOp(x)), mo("="),
+                sumOver(zNames), prob(listRow(zNames), mo("|"), mi(x)),
+                sumOver([x + "′"]), prob(mi(y), mo("|"), xp, mo(","), listRow(zNames)),
+                prob(xp),
+            );
+            currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = \\sum_{" + tz + "} P(" + tz +
+                " \\mid " + tx + ") \\sum_{" + tx + "'} P(" + ty + " \\mid " + tx + "', " + tz + ")\\, P(" + tx + "')";
+        } else if (zNames.length) {
+            expr = mrow(
+                prob(mi(y), mo("|"), doOp(x)), mo("="),
+                sumOver(zNames), prob(mi(y), mo("|"), mi(x), mo(","), listRow(zNames)),
+                prob(listRow(zNames)),
+            );
+            currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = \\sum_{" + tz + "} P(" + ty +
+                " \\mid " + tx + ", " + tz + ")\\, P(" + tz + ")";
+        } else {
+            expr = mrow(prob(mi(y), mo("|"), doOp(x)), mo("="), prob(mi(y), mo("|"), mi(x)));
+            currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = P(" + ty + " \\mid " + tx + ")";
+        }
+        const math = m("math", expr);
+        math.setAttribute("display", "inline");
+        mathStatus.append(math);
+        copyLatex.hidden = !currentLatex;
     }
 
     function describe(identification) {
