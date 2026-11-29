@@ -35,6 +35,7 @@
 .dag-studio-node.selected circle { fill:#f8e7a8; }
 .dag-studio-node text { fill:#24303d; }
 .dag-studio-link { stroke:#485464; stroke-width:1.7; fill:none; cursor:pointer; }
+.dag-studio-hit { stroke:transparent; stroke-width:16; fill:none; cursor:pointer; pointer-events:stroke; }
 .dag-studio-link.causal { stroke:#2a7f62; stroke-width:2.6; }
 .dag-studio-link.open { stroke:#ad344c; stroke-width:3; }
 .dag-studio-link.blocked { stroke:#977653; stroke-dasharray:4 4; }

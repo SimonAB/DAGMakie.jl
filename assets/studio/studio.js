@@ -100,6 +100,18 @@ function mountStudio(host, commands, responses) {
         if (selectedNode) send("remove_node",{id:selectedNode});
         else if (selectedEdge) send("remove_edge",selectedEdge);
     });
+    listen(window,"keydown",event => {
+        if (event.key !== "Delete" && event.key !== "Backspace") return;
+        const target = event.target;
+        if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+        if (selectedNode) {
+            event.preventDefault();
+            send("remove_node",{id:selectedNode});
+        } else if (selectedEdge) {
+            event.preventDefault();
+            send("remove_edge",selectedEdge);
+        }
+    });
 
     const drawer = html("details");
     drawer.append(html("summary","Graph code"));
@@ -192,15 +204,18 @@ function mountStudio(host, commands, responses) {
                 line.classList.add("latent-edge");
             }
             line.classList.toggle("selected",Boolean(sameEdge(selectedEdge,edge)));
-            line.addEventListener("pointerdown",e => {
+            const hit = svg("path",{class:"dag-studio-hit","vector-effect":"non-scaling-stroke"});
+            const selectEdge = e => {
                 e.stopPropagation();
                 selectedNode = null;
                 selectedEdge = edge;
                 updateControls();
                 for (const [other,shape] of edgeElements) shape.classList.toggle("selected",sameEdge(other,edge));
-            });
-            links.append(line);
-            return [edge,line];
+            };
+            line.addEventListener("pointerdown",selectEdge);
+            hit.addEventListener("pointerdown",selectEdge);
+            links.append(hit,line);
+            return [edge,line,hit];
         });
         for (const node of state.nodes) {
             const id = node.id;
@@ -301,7 +316,7 @@ function mountStudio(host, commands, responses) {
             circle.setAttribute("r",radius);
             set(text,{y:radius*2.06,"font-size":radius*0.92});
         }
-        for (const [edge,path] of edgeElements) {
+        for (const [edge,path,hit] of edgeElements) {
             if (movedID && movedID !== edge.src && movedID !== edge.dst) continue;
             const a = points.get(edge.src), b = points.get(edge.dst);
             const dx = b.x-a.x, dy = b.y-a.y;
@@ -314,6 +329,7 @@ function mountStudio(host, commands, responses) {
                 ? `M ${a.x-radius/2} ${a.y-radius/2} c ${-radius*2} ${-radius*3} ${radius*3} ${-radius*3} ${radius} 0`
                 : `M ${x1} ${y1} Q ${(x1+x2)/2-uy*bow} ${(y1+y2)/2+ux*bow} ${x2} ${y2}`;
             path.setAttribute("d",d);
+            if (hit) hit.setAttribute("d",d);
         }
     }
     function updateControls() {
