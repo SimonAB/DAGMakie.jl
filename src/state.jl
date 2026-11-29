@@ -74,8 +74,8 @@ struct DAGQuery
         intervention_preview::Vector{NodeID},
         estimand::Symbol = :total,
     )
-        estimand in (:total, :direct) ||
-            throw(ArgumentError("DAGQuery estimand must be :total or :direct, got $(repr(estimand))."))
+        estimand in (:total, :direct, :indirect) ||
+            throw(ArgumentError("DAGQuery estimand must be :total, :direct, or :indirect, got $(repr(estimand))."))
         return new(exposure, outcome, conditioning, latent, intervention_preview, estimand)
     end
 end

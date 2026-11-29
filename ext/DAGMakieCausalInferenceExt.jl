@@ -63,6 +63,8 @@ function evaluate_state_query(state, exposure, outcome, latent_ids)
     estimand = state.query.estimand
     if estimand === :direct
         return _evaluate_direct_query(graph, ids, x, y, conditioning, latent, observed; surgery_note)
+    elseif estimand === :indirect
+        return _evaluate_indirect_query(graph, ids, x, y, conditioning, latent, observed; surgery_note)
     end
     backdoor_graph = copy(graph)
     for child in outneighbors(graph, x)
@@ -164,7 +166,7 @@ function _evaluate_direct_query(
     diagnostics = String[]
     surgery_note !== nothing && push!(diagnostics, surgery_note)
     d_separated = CausalInference.dsep(graph, x, y, conditioning)
-    paths = query_paths(graph, ids, x, y, conditioning, latent, diagnostics; direct = true)
+    paths = query_paths(graph, ids, x, y, conditioning, latent, diagnostics; mode = :direct)
     if !has_edge(graph, x, y)
         return DAGMakie._query_result(;
             status = :identified,
@@ -201,11 +203,14 @@ function _evaluate_direct_query(
                 delete!(pruned, v)
             end
         end
+        desc_x = setdiff(CausalInference.descendants(graph, Set([x])), Set([x]))
+        direct_mediators = intersect(pruned, desc_x)
         return DAGMakie._query_result(;
             status = :identified,
             identification_status = :identified,
             strategy = :direct_adjustment,
             adjustment_sets = [ids[sort!(collect(pruned))]],
+            mediators = ids[sort!(collect(direct_mediators))],
             paths..., diagnostics, d_separated,
         )
     end
@@ -219,7 +224,91 @@ function _evaluate_direct_query(
     )
 end
 
-function query_paths(graph, ids, x, y, conditioning, latent, diagnostics; direct::Bool = false)
+function _evaluate_indirect_query(
+    graph, ids, x::Int, y::Int, conditioning::Set{Int}, latent::Set{Int}, observed::Set{Int};
+    surgery_note::Union{Nothing, String} = nothing,
+)
+    diagnostics = String[]
+    surgery_note !== nothing && push!(diagnostics, surgery_note)
+    d_separated = CausalInference.dsep(graph, x, y, conditioning)
+    paths = query_paths(graph, ids, x, y, conditioning, latent, diagnostics; mode = :indirect)
+
+    desc_x = setdiff(CausalInference.descendants(graph, Set([x])), Set([x]))
+    anc_y = setdiff(CausalInference.ancestors(graph, Set([y])), Set([y]))
+    med_set = intersect(desc_x, anc_y)
+    if isempty(med_set)
+        return DAGMakie._query_result(;
+            status = :identified,
+            identification_status = :identified,
+            strategy = :indirect_zero,
+            adjustment_sets = [NodeID[]],
+            paths..., diagnostics, d_separated,
+        )
+    end
+
+    if any(m -> !(m in observed), med_set)
+        push!(diagnostics, "An unmeasured mediator prevents identification via Pearl's mediation formula.")
+        return DAGMakie._query_result(;
+            status = :unsupported,
+            identification_status = :not_identified_by_procedure,
+            strategy = :none,
+            paths..., diagnostics, d_separated,
+        )
+    end
+
+    # Build mutilated graphs for Pearl's sequential ignorability (mediation formula):
+    # (1) G_{\underline{X}} for X-Y and X-M confounding given pre-treatment W
+    # (2) G_{\underline{M}} for M-Y confounding given {X} ∪ W
+    g_no_x = copy(graph)
+    for child in copy(outneighbors(graph, x))
+        rem_edge!(g_no_x, x, child)
+    end
+    g_no_m = copy(graph)
+    for m in med_set
+        for child in copy(outneighbors(graph, m))
+            rem_edge!(g_no_m, m, child)
+        end
+    end
+
+    valid_w(wset) =
+        CausalInference.dsep(g_no_x, x, y, wset) &&
+        all(m -> CausalInference.dsep(g_no_x, x, m, wset), med_set) &&
+        all(m -> CausalInference.dsep(g_no_m, m, y, union(wset, Set([x]))), med_set)
+
+    desc_y = setdiff(CausalInference.descendants(graph, Set([y])), Set([y]))
+    pre_allowed = setdiff(observed, desc_x, desc_y)
+    anc_all = CausalInference.ancestors(graph, union(Set([x, y]), med_set))
+    w_star = setdiff(intersect(pre_allowed, anc_all), union(Set([x, y]), med_set))
+
+    if valid_w(w_star)
+        pruned = copy(w_star)
+        for v in sort!(collect(w_star); rev = true)
+            candidate = setdiff(pruned, (v,))
+            if valid_w(candidate)
+                delete!(pruned, v)
+            end
+        end
+        return DAGMakie._query_result(;
+            status = :identified,
+            identification_status = :identified,
+            strategy = :mediation_formula,
+            adjustment_sets = [ids[sort!(collect(pruned))]],
+            mediators = ids[sort!(collect(med_set))],
+            paths..., diagnostics, d_separated,
+        )
+    end
+
+    push!(diagnostics, "Natural indirect effect is not identifiable by Pearl's mediation formula (e.g. unmeasured exposure–mediator, exposure–outcome, or mediator–outcome confounding).")
+    return DAGMakie._query_result(;
+        status = :unsupported,
+        identification_status = :not_identified_by_procedure,
+        strategy = :none,
+        mediators = ids[sort!(collect(med_set))],
+        paths..., diagnostics, d_separated,
+    )
+end
+
+function query_paths(graph, ids, x, y, conditioning, latent, diagnostics; mode::Symbol = :total)
     open_paths, blocked_paths = Vector{NodeID}[], Vector{NodeID}[]
     open_edges, causal_edges, biasing_edges, blocked_edges =
         DAGMakie.DAGPathEdge[], DAGMakie.DAGPathEdge[], DAGMakie.DAGPathEdge[], DAGMakie.DAGPathEdge[]
@@ -245,19 +334,26 @@ function query_paths(graph, ids, x, y, conditioning, latent, diagnostics; direct
         ]
         is_open = all(in(ancestors), colliders) &&
             all(z -> z in colliders || z ∉ conditioning, @view(path[2:end-1]))
-        is_causal = direct ? (length(path) == 2 && has_edge(graph, path[1], path[2])) :
-            all(i -> has_edge(graph, path[i], path[i+1]), 1:length(path)-1)
+        is_directed_causal = all(i -> has_edge(graph, path[i], path[i+1]), 1:length(path)-1)
+        is_direct_edge = length(path) == 2 && has_edge(graph, path[1], path[2])
+        is_causal = mode === :direct ? is_direct_edge :
+            mode === :indirect ? (is_directed_causal && !is_direct_edge) :
+            is_directed_causal
         if is_open && has_edge(graph, path[2], x)
             opened_collider |= !isempty(colliders)
             open_latent_backdoor |= any(in(latent), path)
-        elseif is_open && !is_causal && !isempty(colliders)
+        elseif is_open && !is_directed_causal && !isempty(colliders)
             opened_selection_collider = true
         end
         visible = NodeID[ids[z] for z in path if z <= length(ids)]
         push!(is_open ? open_paths : blocked_paths, visible)
         append_path_edges!(is_open ? open_edges : blocked_edges, graph, ids, path)
         if is_open
-            append_path_edges!(is_causal ? causal_edges : biasing_edges, graph, ids, path)
+            if is_causal
+                append_path_edges!(causal_edges, graph, ids, path)
+            elseif !(mode === :indirect && is_direct_edge)
+                append_path_edges!(biasing_edges, graph, ids, path)
+            end
         end
     end
     if opened_collider

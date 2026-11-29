@@ -158,6 +158,7 @@ import CausalInference
         @test rd.strategy === :direct_adjustment
         @test length(rd.adjustment_sets) == 1
         @test Set(only(rd.adjustment_sets)) == Set([NodeID("n2"), NodeID("n4")])
+        @test rd.mediators == [NodeID("n2")]
         @test rd.causal_edges == [(NodeID("n1"), NodeID("n3"), Directed)]
         @test (NodeID("n1"), NodeID("n2"), Directed) in rd.biasing_edges
         @test (NodeID("n4"), NodeID("n1"), Directed) in rd.biasing_edges
@@ -205,5 +206,34 @@ import CausalInference
         ))).result
         @test do_m.status === :identified
         @test do_m.adjustment_sets == [[NodeID("n4")]]
+    end
+
+    @testset "Natural indirect effect (Pearl mediation formula)" begin
+        # Cinelli Model 4 + direct edge: 4->1, 4->2, 1->2->3, 1->3
+        g4 = from_dagitty("dag { n1 [exposure]; n3 [outcome]; n4 -> n1; n4 -> n2; n1 -> n2; n2 -> n3; n1 -> n3 }")
+        apply_command!(g4, SetQuery(DAGQuery(exposure = [NodeID("n1")], outcome = [NodeID("n3")], estimand = :indirect)))
+        ri = evaluate_query(g4)
+        @test ri.status === :identified
+        @test ri.strategy === :mediation_formula
+        @test ri.mediators == [NodeID("n2")]
+        @test ri.adjustment_sets == [[NodeID("n4")]]
+        @test (NodeID("n1"), NodeID("n2"), Directed) in ri.causal_edges
+        @test (NodeID("n2"), NodeID("n3"), Directed) in ri.causal_edges
+        @test !((NodeID("n1"), NodeID("n3"), Directed) in ri.causal_edges)
+
+        # No indirect path => NIE = 0
+        direct_only = from_dagitty("dag { X [exposure]; Y [outcome]; X -> Y }")
+        apply_command!(direct_only, SetQuery(DAGQuery(exposure = [NodeID("X")], outcome = [NodeID("Y")], estimand = :indirect)))
+        r0 = evaluate_query(direct_only)
+        @test r0.status === :identified
+        @test r0.strategy === :indirect_zero
+
+        # Latent mediator-outcome confounder => NIE not identifiable by mediation formula
+        m_conf = from_dagitty("dag { X [exposure]; Y [outcome]; U [latent]; X -> M; M -> Y; X -> Y; U -> M; U -> Y }")
+        apply_command!(m_conf, SetQuery(DAGQuery(
+            exposure = [NodeID("X")], outcome = [NodeID("Y")],
+            latent = [NodeID("U")], estimand = :indirect,
+        )))
+        @test evaluate_query(m_conf).status === :unsupported
     end
 end

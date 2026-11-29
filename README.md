@@ -96,6 +96,7 @@ fig, ax, p = dagplot_mediation(["Treatment", "Mediator", "Outcome"])
   mixed temporal graphs via [`dagplot_temporal`](https://simonab.github.io/DAGMakie.jl/dev/api/temporal_and_skeletons/)
   (rounded rectangles for `:interval_summary` only; shape ≠ endurance)
 - Interventions: display-only `do(·)` surgery with `show_removed_edges` overlays
+- Interactive **DAG Studio** (`dag_studio`, optional `Bonito` + `CausalInference` + `CairoMakie` extensions): reactive `DAGState` with stable node IDs, undo/redo, total and controlled direct effect identification with MathML + LaTeX copy, live `Preview do(·)` surgery, ghost-edge previews, bidirectional Julia/DAGitty code, and SVG/PDF export
 
 ## Ecosystem
 
@@ -104,7 +105,7 @@ fig, ax, p = dagplot_mediation(["Treatment", "Mediator", "Outcome"])
 | [CausalDynamics.jl](https://github.com/SimonAB/CausalDynamics.jl) | Graphs, identification, CDMs (plot via its DAGMakie extension) |
 | [CausalTargeted.jl](https://github.com/SimonAB/CausalTargeted.jl) | Cross-fitted LMTP and Bayesian g-computation |
 | [CausalMediation.jl](https://github.com/SimonAB/CausalMediation.jl) | Interventional, natural, organic, and controlled direct mediation |
-| **DAGMakie** | DAG figures |
+| **DAGMakie** | Static DAG figures and interactive browser DAG Studio (`dag_studio`) |
 | Application repos | Cohort data, registries, concordance (thin) |
 
 ### Compared with R and Python
@@ -112,6 +113,7 @@ fig, ax, p = dagplot_mediation(["Treatment", "Mediator", "Outcome"])
 | Need | This package | Familiar elsewhere |
 |------|--------------|--------------------|
 | Layered causal DAG + bidirected arcs | Yes | ggdag, dagitty |
+| Interactive browser DAG editor + live ID | Yes (`dag_studio`) | dagitty |
 | Path / adjustment highlighting | Yes | ggdag + dagitty |
 | Time-indexed / SWIG / DiD visual grammar | **Unique** | Custom ggplot / matplotlib |
 | Same Makie stack as SciML figures | **Unique** | — |

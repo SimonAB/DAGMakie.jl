@@ -31,18 +31,24 @@ _unsupported_query(message) = _query_result(diagnostics = [message])
 """
     evaluate_query(state::DAGState)
 
-Evaluate a single-exposure, single-outcome total effect and report d-separation
-under the selected conditioning set. Load CausalInference for graphical
-analysis and CausalDynamics for an accompanying `IdentificationResult`.
-An adjustment result supplies one inclusion-minimal set of observed nodes.
-Paths use stable node IDs and omit the implicit common causes represented
-by bidirected edges.
-`open_edges` and `blocked_edges` retain the physical edge type and direction.
+Evaluate a single-exposure, single-outcome total effect (`estimand = :total`),
+controlled direct effect (`estimand = :direct`), or natural indirect effect
+(`estimand = :indirect`) and report d-separation under the selected
+conditioning set. When `state.query.intervention_preview` is non-empty,
+evaluation runs non-destructively on the mutilated graph ``G_{\\overline{W}}``.
+
+Load `CausalInference` for graphical analysis and `CausalDynamics` for an
+accompanying `IdentificationResult` certificate on total-effect queries.
+Adjustment results supply one inclusion-minimal set of observed nodes. Paths
+use stable node IDs and omit the implicit common causes represented by
+bidirected edges. `causal_edges`, `biasing_edges`, `open_edges`, and
+`blocked_edges` retain the physical edge type and direction.
 
 The returned status is `:identified`, `:not_identifiable` for a witnessed
 non-identifiability result, or `:unsupported`. The latter includes a failed
 search, distinguished by `identification_status = :not_identified_by_procedure`.
-Conditioning controls path diagnostics and leaves the total-effect target intact.
+Conditioning controls path diagnostics and adjustment validation without
+altering the target estimand.
 """
 function evaluate_query(state::DAGState)
     query = state.query

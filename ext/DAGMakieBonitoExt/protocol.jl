@@ -106,7 +106,7 @@ end
 
 function set_estimand(state, message)
     raw = json_field(message, "estimand", AbstractString)
-    estimand = raw == "total" ? :total : raw == "direct" ? :direct :
+    estimand = raw == "total" ? :total : raw == "direct" ? :direct : raw == "indirect" ? :indirect :
         throw(ArgumentError("Unknown estimand \"$raw\"."))
     roles = map(key -> getproperty(state.query, key), STUDIO_ROLES)
     return SetQuery(DAGQuery(roles..., estimand))

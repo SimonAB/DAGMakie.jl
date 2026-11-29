@@ -4,8 +4,10 @@
 CurrentModule = DAGMakie
 ```
 
-Import a graph or construct one with commands. The graph below lets you
-compare opening the backdoor path with leaving the collider unconditioned.
+`dag_studio` serves a reactive, browser-based causal DAG editor backed by a
+pure-Julia [`DAGState`](@ref) and validated command bus. Import a graph from
+DAGitty or Julia, or construct one interactively. The example below compares
+leaving an M-bias collider unconditioned against opening the backdoor path:
 
 ```julia
 using DAGMakie, Bonito, CausalInference, CairoMakie
@@ -26,20 +28,67 @@ state = from_dagitty("""
 server = dag_studio(state; port=8090)
 ```
 
-Open `http://127.0.0.1:8090`. Select a node and use **Condition** to toggle
-its inclusion in the conditioning set. Drag to move a node. Hold Shift as
-you drag between nodes to add an edge, or hover over the destination to see
-its effect before releasing. **Preview do(·)** marks edges that a display
-intervention would remove. Each browser session begins with a copy of
-`state`. Use **Graph code** to move a session between Julia and the browser.
+Open `http://127.0.0.1:8090`. Each browser tab receives its own isolated copy
+of `state`. Run `close(server)` when finished.
 
-Loading `CausalInference` enables adjustment and d-separation. Loading
-`CausalDynamics` also provides its identification certificate. The displayed
-paths reflect the selected conditioning set. The certificate evaluates the
-total effect and reports the adjustment set or mediators it found.
+### Interactive editing
 
-Loading `CairoMakie` enables SVG and PDF downloads using the current
-positions. Run `close(server)` when finished.
+- **Nodes:** click **Add node** then click the canvas; drag any node to move it
+  without re-running identification. Select a node to rename it or toggle
+  **Exposure**, **Outcome**, **Condition**, **Latent**, or **Preview do(·)**.
+- **Edges:** choose **Directed edge** or **Bidirected edge** in the toolbar,
+  hold `Shift`, and drag between nodes. Hovering over a destination previews
+  the identification impact before committing. Click an edge (using its wide
+  invisible hitbox) to select it.
+- **Deletion and history:** press `Delete` or `Backspace` (outside text inputs)
+  or click **Remove** to delete the selected node or edge. **Undo** and
+  **Redo** step through all semantic, query, and layout commands.
+
+### Identification, direct effects, and graphical surgery
+
+Loading `CausalInference` enables live graphical identification and path
+diagnostics; loading `CausalDynamics` also attaches an `IdentificationResult`
+certificate for total-effect queries.
+
+- **Target estimand:** switch between **Total effect** (backdoor, covariate
+  adjustment, and frontdoor criteria), **Direct effect** (controlled direct
+  effect via minimal d-separation on ``G \setminus \{X \to Y\}``, reporting
+  zero when no direct edge ``X \to Y`` exists), and **Indirect effect**
+  (natural indirect effect via Pearl's mediation formula under sequential
+  ignorability).
+- **Inclusion-minimal adjustment sets and diagnostics:** reported adjustment
+  sets are pruned to be inclusion-minimal. Conditioning diagnostics distinguish
+  M-bias, overcontrol (conditioning on a mediator or its descendant),
+  post-treatment collider / selection bias, and case-control bias, matching the
+  18 models of Cinelli, Forney & Pearl (2024).
+- **Typeset formulas:** identified effects display a Pearlian summary alongside
+  offline MathML notation (e.g.
+  ``P(Y \mid \operatorname{do}(X)) = \sum_{Z} P(Y \mid X, Z)\, P(Z)``) and a
+  **Copy LaTeX** button.
+- **Preview do(·):** toggling **Preview do(·)** on one or more nodes severs
+  their incoming edges non-destructively (graph surgery ``G_{\overline{W}}``)
+  and updates both path highlighting and adjustment sets live.
+
+### Visual legend
+
+An inline legend below the canvas summarises node and path conventions:
+
+- **Causal path** (green): open directed causal pathways from exposure to
+  outcome (in direct-effect mode, only the direct edge ``X \to Y``).
+- **Biasing path** (crimson): open non-causal or unblocked indirect paths.
+- **Blocked path** (dashed brown): paths blocked by conditioning or an
+  unconditioned collider.
+- **Latent** (dashed node and incident edges): unmeasured variables excluded
+  from adjustment sets.
+- **do(·) severed** (faded dashed edges): incoming edges removed under
+  **Preview do(·)**.
+
+### Code round-trip and figure export
+
+Open **Graph code** to inspect or edit the graph as **Julia** (default) or
+**DAGitty** syntax and apply changes back to the canvas. Loading `CairoMakie`
+enables one-click **SVG** and **PDF** downloads preserving the exact canvas
+layout.
 
 ```@docs
 dag_studio

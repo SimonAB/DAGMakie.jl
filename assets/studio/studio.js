@@ -81,7 +81,7 @@ function mountStudio(host, commands, responses) {
     toolbar.append(edgeType);
     const estimand = html("select");
     estimand.setAttribute("aria-label","Target estimand");
-    for (const [label,value] of [["Total effect","total"],["Direct effect","direct"]]) {
+    for (const [label,value] of [["Total effect","total"],["Direct effect","direct"],["Indirect effect","indirect"]]) {
         const option = html("option",label);
         option.value = value;
         estimand.append(option);
@@ -287,7 +287,7 @@ function mountStudio(host, commands, responses) {
         };
         const paren = (...inner) => mrow(mo("("), ...inner, mo(")"));
         const prob = (...inner) => mrow(m("mi", "P"), paren(...inner));
-        const doOp = name => mrow(m("mtext", "do"), paren(mi(name)));
+        const doOp = names => mrow(m("mtext", "do"), paren(listRow(Array.isArray(names) ? names : [names])));
         const sumOver = names => m("msub", mo("∑"), listRow(names));
         const texVar = s => s.length === 1 ? s : "\\text{" + s.replace(/([\\{}#$%&_^~])/g, "\\$1") + "}";
 
@@ -300,23 +300,61 @@ function mountStudio(host, commands, responses) {
         const tx = texVar(x), ty = texVar(y), tz = zNames.map(texVar).join(", ");
 
         let expr;
-        if (strategy === "direct_zero") {
+        if (strategy === "indirect_zero") {
+            expr = mrow(m("mtext", "NIE"), paren(mi(x), mo("→"), mi(y)), mo("="), m("mn", "0"));
+            currentLatex = "\\operatorname{NIE}(" + tx + " \\to " + ty + ") = 0";
+        } else if (strategy === "mediation_formula") {
+            const mNames = (mediators || []).map(name);
+            const wNames = (adjustment_sets?.[0] || []).map(name);
+            const tm = mNames.map(texVar).join(", ");
+            const tw = wNames.map(texVar).join(", ");
+            const x0 = m("msub", mi(x), m("mn", "0"));
+            const x1 = m("msub", mi(x), m("mn", "1"));
+            const yCond = wNames.length ? [x0, mo(","), listRow(mNames), mo(","), listRow(wNames)] : [x0, mo(","), listRow(mNames)];
+            const mCond1 = wNames.length ? [x1, mo(","), listRow(wNames)] : [x1];
+            const mCond0 = wNames.length ? [x0, mo(","), listRow(wNames)] : [x0];
+            const bracket = mrow(
+                mo("["),
+                prob(listRow(mNames), mo("|"), ...mCond1),
+                mo("−"),
+                prob(listRow(mNames), mo("|"), ...mCond0),
+                mo("]"),
+            );
+            const rhs = wNames.length
+                ? mrow(sumOver(wNames), sumOver(mNames), prob(mi(y), mo("|"), ...yCond), bracket, prob(listRow(wNames)))
+                : mrow(sumOver(mNames), prob(mi(y), mo("|"), ...yCond), bracket);
+            expr = mrow(m("mtext", "NIE"), paren(mi(x), mo("→"), mi(y)), mo("="), rhs);
+            const tx0 = tx + "_0", tx1 = tx + "_1";
+            currentLatex = wNames.length
+                ? "\\operatorname{NIE}(" + tx + " \\to " + ty + ") = \\sum_{" + tw + "} \\sum_{" + tm + "} P(" + ty + " \\mid " + tx0 + ", " + tm + ", " + tw + ")\\,[P(" + tm + " \\mid " + tx1 + ", " + tw + ") - P(" + tm + " \\mid " + tx0 + ", " + tw + ")]\\, P(" + tw + ")"
+                : "\\operatorname{NIE}(" + tx + " \\to " + ty + ") = \\sum_{" + tm + "} P(" + ty + " \\mid " + tx0 + ", " + tm + ")\\,[P(" + tm + " \\mid " + tx1 + ") - P(" + tm + " \\mid " + tx0 + ")]";
+        } else if (strategy === "direct_zero") {
             expr = mrow(m("mtext", "CDE"), paren(mi(x), mo("→"), mi(y)), mo("="), m("mn", "0"));
             currentLatex = "\\operatorname{CDE}(" + tx + " \\to " + ty + ") = 0";
         } else if (strategy === "direct_adjustment") {
-            if (zNames.length) {
-                const zSet = zNames.length > 1 ? mrow(mo("{"), listRow(zNames), mo("}")) : mi(zNames[0]);
-                const gSub = m("msub", m("mi", "G"), mrow(mi(x), mo("→"), mi(y)));
+            const mIds = mediators || [];
+            const wIds = vars.filter(id => !mIds.includes(id));
+            const mNames = mIds.map(name);
+            const wNames = wIds.map(name);
+            const doNames = [x, ...mNames];
+            const condNames = [x, ...mNames, ...wNames];
+            const tDo = doNames.map(texVar).join(", ");
+            const tCond = condNames.map(texVar).join(", ");
+            if (wNames.length) {
+                const tw = wNames.map(texVar).join(", ");
                 expr = mrow(
-                    paren(mi(x), mo("⊥"), mi(y), mo("|"), zSet),
-                    m("mtext", "\u00A0in\u00A0"),
-                    m("mi", "G"), mo("\\"), mrow(mo("{"), mi(x), mo("→"), mi(y), mo("}")),
+                    prob(mi(y), mo("|"), doOp(doNames)), mo("="),
+                    sumOver(wNames), prob(mi(y), mo("|"), listRow(condNames)),
+                    prob(listRow(wNames)),
                 );
-                currentLatex = "(" + tx + " \\perp\\!\\!\\!\\perp " + ty + " \\mid " +
-                    (zNames.length > 1 ? "\\{" + tz + "\\}" : tz) + ")_{G \\setminus \\{" + tx + " \\to " + ty + "\\}}";
+                currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tDo + ")) = \\sum_{" + tw + "} P(" + ty +
+                    " \\mid " + tCond + ")\\, P(" + tw + ")";
             } else {
-                expr = mrow(prob(mi(y), mo("|"), doOp(x)), mo("="), prob(mi(y), mo("|"), mi(x)));
-                currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = P(" + ty + " \\mid " + tx + ")";
+                expr = mrow(
+                    prob(mi(y), mo("|"), doOp(doNames)), mo("="),
+                    prob(mi(y), mo("|"), listRow(condNames)),
+                );
+                currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tDo + ")) = P(" + ty + " \\mid " + tCond + ")";
             }
         } else if (strategy === "frontdoor") {
             const xp = m("msup", mi(x), mo("′"));
@@ -356,7 +394,15 @@ function mountStudio(host, commands, responses) {
             const variables = strategy === "frontdoor" ? mediators : adjustment_sets[0];
             const setText = variables?.length ? "{" + variables.map(name).join(", ") + "}" : "∅";
             let headline;
-            if (strategy === "direct_zero") {
+            if (strategy === "indirect_zero") {
+                headline = "Natural indirect effect of " + x + " on " + y + " is zero (no directed indirect path from " + x + " to " + y + ").";
+            } else if (strategy === "mediation_formula") {
+                const medList = (mediators || []).map(name).join(", ");
+                const medText = "{" + medList + "}";
+                headline = variables?.length
+                    ? "Natural indirect effect of " + x + " on " + y + " through " + medText + " is identifiable via Pearl's mediation formula; adjustment set: " + setText + "."
+                    : "Natural indirect effect of " + x + " on " + y + " through " + medText + " is identifiable via Pearl's mediation formula with no covariate adjustment needed.";
+            } else if (strategy === "direct_zero") {
                 headline = "Controlled direct effect of " + x + " on " + y + " is zero (no direct edge " + x + " → " + y + ").";
             } else if (strategy === "direct_adjustment") {
                 headline = variables?.length
