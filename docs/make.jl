@@ -43,6 +43,7 @@ makedocs(
         ],
         "Architecture & Validation" => [
             "Scope & boundaries" => "scope.md",
+            "Roadmap" => "roadmap.md",
             "Terminology" => "terminology.md",
             "Ecosystem comparison" => "comparison.md",
         ],
