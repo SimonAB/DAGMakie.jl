@@ -308,11 +308,11 @@ function mountStudio(host, commands, responses) {
             const wNames = (adjustment_sets?.[0] || []).map(name);
             const tm = mNames.map(texVar).join(", ");
             const tw = wNames.map(texVar).join(", ");
-            const x0 = m("msub", mi(x), m("mn", "0"));
+            const x0 = () => m("msub", mi(x), m("mn", "0"));
             const x1 = m("msub", mi(x), m("mn", "1"));
-            const yCond = wNames.length ? [x0, mo(","), listRow(mNames), mo(","), listRow(wNames)] : [x0, mo(","), listRow(mNames)];
+            const yCond = wNames.length ? [x0(), mo(","), listRow(mNames), mo(","), listRow(wNames)] : [x0(), mo(","), listRow(mNames)];
             const mCond1 = wNames.length ? [x1, mo(","), listRow(wNames)] : [x1];
-            const mCond0 = wNames.length ? [x0, mo(","), listRow(wNames)] : [x0];
+            const mCond0 = wNames.length ? [x0(), mo(","), listRow(wNames)] : [x0()];
             const bracket = mrow(
                 mo("["),
                 prob(listRow(mNames), mo("|"), ...mCond1),
@@ -357,12 +357,12 @@ function mountStudio(host, commands, responses) {
                 currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tDo + ")) = P(" + ty + " \\mid " + tCond + ")";
             }
         } else if (strategy === "frontdoor") {
-            const xp = m("msup", mi(x), mo("′"));
+            const xp = () => m("msup", mi(x), mo("′"));
             expr = mrow(
                 prob(mi(y), mo("|"), doOp(x)), mo("="),
                 sumOver(zNames), prob(listRow(zNames), mo("|"), mi(x)),
-                sumOver([x + "′"]), prob(mi(y), mo("|"), xp, mo(","), listRow(zNames)),
-                prob(xp),
+                sumOver([x + "′"]), prob(mi(y), mo("|"), xp(), mo(","), listRow(zNames)),
+                prob(xp()),
             );
             currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = \\sum_{" + tz + "} P(" + tz +
                 " \\mid " + tx + ") \\sum_{" + tx + "'} P(" + ty + " \\mid " + tx + "', " + tz + ")\\, P(" + tx + "')";

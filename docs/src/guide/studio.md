@@ -86,7 +86,9 @@ An inline legend below the canvas summarises node and path conventions:
 ### Code round-trip and figure export
 
 Open **Graph code** to inspect or edit the graph as **Julia** (default) or
-**DAGitty** syntax and apply changes back to the canvas. Loading `CairoMakie`
+**DAGitty** syntax and apply changes back to the canvas. Julia retains the
+selected target estimand. DAGitty import starts with the total effect.
+Loading `CairoMakie`
 enables one-click **SVG** and **PDF** downloads preserving the exact canvas
 layout.
 

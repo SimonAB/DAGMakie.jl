@@ -55,8 +55,8 @@ end
 """
     DAGQuery(; exposure=[], outcome=[], conditioning=[], latent=[], intervention_preview=[], estimand=:total)
 
-The node IDs assigned to each query role and the target `estimand` (`:total` or
-`:direct`). `intervention_preview` controls display surgery. Query roles are
+The node IDs assigned to each query role and the target `estimand` (`:total`,
+`:direct` or `:indirect`). `intervention_preview` controls display surgery. Query roles are
 independent of the nodes' display types.
 """
 struct DAGQuery

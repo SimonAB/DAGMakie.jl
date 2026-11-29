@@ -84,6 +84,17 @@ end
     @test_throws ArgumentError from_julia_code(replace(code, "\"metadata\"; position" => "string(1); position"))
     @test_throws ArgumentError from_julia_code(to_julia_code(state; target=:causaldynamics))
 
+    for estimand in (:direct, :indirect)
+        apply_command!(state, SetQuery(DAGQuery(; exposure=[NodeID("X")], outcome=[NodeID("Y")], estimand)))
+        effect_code = to_julia_code(state)
+        @test from_julia_code(effect_code).query.estimand === estimand
+        @test Base.include_string(Module(gensym(:DAGMakieExport)), effect_code).query.estimand === estimand
+    end
+
+    empty_query_state = DAGState()
+    apply_command!(empty_query_state, SetQuery(DAGQuery(; estimand=:indirect)))
+    @test from_julia_code(to_julia_code(empty_query_state)).query.estimand === :indirect
+
     rolled = DAGState(; graph_kind=:digraph)
     id = NodeID("X")
     apply_command!(rolled, AddNode(id, "X"; position=(2.5, 4.0)))

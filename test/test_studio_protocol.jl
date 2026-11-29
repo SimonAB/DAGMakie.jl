@@ -40,6 +40,12 @@ import Bonito, CairoMakie, CausalInference
     @test a.state.semantics.order == initial.semantics.order
     @test haskey(request(a,"import_julia";code=to_julia_code(initial)), "snapshot")
     @test haskey(request(a,"import_julia";code="error(\"must never run\")"), "error")
+    indirect = request(a, "set_estimand"; estimand="indirect")["snapshot"]
+    @test indirect["query"]["estimand"] == "indirect"
+    @test indirect["identification"]["strategy"] == "indirect_zero"
+    reapplied = request(a, "import_julia"; code=indirect["julia"]["text"])["snapshot"]
+    @test reapplied["query"]["estimand"] == "indirect"
+    @test reapplied["identification"]["strategy"] == "indirect_zero"
     for format in ("svg","pdf")
         reply = request(a, "export_" * format)
         mimebytes = Bonito.base64decode(reply["download"]["data"])

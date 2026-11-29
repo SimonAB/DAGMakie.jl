@@ -46,13 +46,14 @@ function _codegen_dagmakie(io, state)
         suffix = isempty(options) ? "" : "; " * join(options, ", ")
         println(io, "    DAGMakie.apply_command!(state, DAGMakie.AddEdge(", arguments, suffix, "))")
     end
-    roles = String[]
+    options = String[]
     for role in (:exposure, :outcome, :conditioning, :latent, :intervention_preview)
         ids = getproperty(state.query, role)
-        isempty(ids) || push!(roles, "$role=[" * join(map(_codegen_id, ids), ", ") * "]")
+        isempty(ids) || push!(options, "$role=[" * join(map(_codegen_id, ids), ", ") * "]")
     end
-    if !isempty(roles)
-        println(io, "    query = DAGMakie.DAGQuery(; ", join(roles, ", "), ")")
+    state.query.estimand === :total || push!(options, "estimand=$(repr(state.query.estimand))")
+    if !isempty(options)
+        println(io, "    query = DAGMakie.DAGQuery(; ", join(options, ", "), ")")
         println(io, "    DAGMakie.apply_command!(state, DAGMakie.SetQuery(query))")
     end
     println(io, "    empty!(state.history.undo)")
