@@ -1,6 +1,11 @@
 ## Registration status
 
-Source release **0.1.13** is prepared on `main` (pending General registration). See [CHANGELOG.md](CHANGELOG.md) for the release changes.
+Source version **0.1.14** is prepared on `main`. See [CHANGELOG.md](CHANGELOG.md)
+for the studio and identification changes.
+
+Source release **0.1.13** is on General
+([#178147](https://github.com/JuliaRegistries/General/pull/178147)) and identified
+by tag `v0.1.13`.
 
 Source release **0.1.12** is on General ([#175630](https://github.com/JuliaRegistries/General/pull/175630), merged 2026-11-10; tree `e03b57316559f2e5223da44eec1f56c80c04a3d0`) and identified by tag `v0.1.12`.
 

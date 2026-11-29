@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.1.14 - 2026-11-29
+
+### Added
+
+- Editable graph state with stable node IDs, validated commands, undo and redo,
+  and static plotting at the stored positions.
+- DAGitty import and export, generated Julia for DAGMakie and CausalDynamics,
+  and a restricted reader for editable DAGMakie Julia.
+- An optional Bonito browser studio with per-tab state, live path highlighting,
+  ghost-edge previews, MathML formulas, LaTeX copying, and CairoMakie SVG and
+  PDF downloads.
+- Optional graphical identification for total, controlled direct, and natural
+  indirect effects. Total-effect queries can include a CausalDynamics
+  certificate.
+
+### Fixed
+
+- Generated Julia preserves the selected estimand when reapplied.
+- MathML retains repeated reference-exposure terms in natural indirect and
+  front-door formulas.
+
 ## [0.1.13] - 2026-11-28
 
 ### Fixed
