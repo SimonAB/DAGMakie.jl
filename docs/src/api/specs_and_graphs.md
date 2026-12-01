@@ -45,6 +45,7 @@ AddNode
 RemoveNode
 MoveNode
 RenameNode
+SetNodeMetadata
 AddEdge
 RemoveEdge
 SetQuery
