@@ -36,10 +36,11 @@ of `state`. Run `close(server)` when finished.
 - **Nodes:** click **Add node** then click the canvas; drag any node to move it
   without re-running identification. Select a node to rename it or toggle
   **Exposure**, **Outcome**, **Condition**, **Latent**, or **Preview do(·)**.
-- **Edges:** choose **Directed edge** or **Bidirected edge** in the toolbar,
-  hold `Shift`, and drag between nodes. Hovering over a destination previews
-  the identification impact before committing. Click an edge (using its wide
-  invisible hitbox) to select it.
+- **Edges:** choose **Directed edge**, **Directed (lag 1)**, **Directed (lag 2)**,
+  or **Bidirected edge** in the toolbar, hold `Shift`, and drag between nodes.
+  Hovering over a destination previews the identification impact before
+  committing. Reciprocal directed edges curve cleanly apart, and clicking an
+  edge (using its wide invisible hitbox) selects it.
 - **Deletion and history:** press `Delete` or `Backspace` (outside text inputs)
   or click **Remove** to delete the selected node or edge. **Undo** and
   **Redo** step through all semantic, query, and layout commands.

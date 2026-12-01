@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.1.15 - 2026-12-01
+
+### Added
+
+- `SetNodeMetadata` command (with undo/redo) and `panels=` side-panel plugin
+  seam on `dag_studio` / `DAGMakieBonitoExt`, enabling companion workbenches
+  such as `CausalWorkbench.jl` to mount alongside the SVG studio canvas.
+- `Directed (lag 1)` and `Directed (lag 2)` edge options in the studio toolbar
+  for constructing lagged feedback edges in `:digraph` mode.
+- Studio roadmap documentation in `docs/src/guide/studio.md` and
+  `docs/src/roadmap.md`.
+
+### Changed
+
+- Reciprocal directed edges (`A → B` and `B → A`) in the browser studio curve
+  apart on opposite sides with tangent-aligned arrowheads instead of
+  overlapping.
+- Newly added studio nodes receive short sequential IDs (`n1`, `n2`, …) instead
+  of raw UUIDs.
+
 ## 0.1.14 - 2026-11-29
 
 ### Added

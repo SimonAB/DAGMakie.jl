@@ -73,10 +73,20 @@ function mountStudio(host, commands, responses) {
     });
     const edgeType = html("select");
     edgeType.setAttribute("aria-label","Edge type");
-    for (const [label,value] of [["Directed edge","Directed"],["Bidirected edge","Bidirected"]]) {
+    for (const [label,value] of [
+        ["Directed edge","Directed"],
+        ["Directed (lag 1)","Directed:1"],
+        ["Directed (lag 2)","Directed:2"],
+        ["Bidirected edge","Bidirected"],
+    ]) {
         const option = html("option",label);
         option.value = value;
         edgeType.append(option);
+    }
+    function edgeParams() {
+        const raw = edgeType.value;
+        if (raw.startsWith("Directed:")) return {type:"Directed",lag:parseInt(raw.split(":")[1],10)};
+        return {type:raw};
     }
     toolbar.append(edgeType);
     const estimand = html("select");
@@ -595,7 +605,7 @@ function mountStudio(host, commands, responses) {
                 previewStatus.textContent = "";
                 latestPreview = 0;
                 highlight(state.identification);
-                if (dst && dst !== drag.id) send("preview_edge",{src:drag.id,dst,type:edgeType.value});
+                if (dst && dst !== drag.id) send("preview_edge",{src:drag.id,dst,...edgeParams()});
             }
         } else {
             points.set(drag.id,p);
@@ -610,7 +620,7 @@ function mountStudio(host, commands, responses) {
         if (!cancel && drag.moved) {
             if (drag.edge) {
                 const dst = target(event);
-                if (dst && dst !== drag.id) send("add_edge",{src:drag.id,dst,type:edgeType.value});
+                if (dst && dst !== drag.id) send("add_edge",{src:drag.id,dst,...edgeParams()});
             } else {
                 const p = point(event);
                 send("move_node",{id:drag.id,position:[p.x,-p.y]});

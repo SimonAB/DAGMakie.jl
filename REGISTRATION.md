@@ -1,7 +1,10 @@
 ## Registration status
 
-Source version **0.1.14** is prepared on `main`. See [CHANGELOG.md](CHANGELOG.md)
-for the studio and identification changes.
+Source version **0.1.15** is prepared on `main` for General registration. See
+[CHANGELOG.md](CHANGELOG.md) for the studio, plugin-seam, and identification
+changes.
+
+Source version **0.1.14** was superseded on `main` before tagging.
 
 Source release **0.1.13** is on General
 ([#178147](https://github.com/JuliaRegistries/General/pull/178147)) and identified
