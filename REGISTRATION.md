@@ -1,8 +1,11 @@
 ## Registration status
 
-Source version **0.1.15** is prepared on `main` for General registration. See
-[CHANGELOG.md](CHANGELOG.md) for the studio, plugin-seam, and identification
-changes.
+Source version **0.2.0** is prepared on `main` for General registration. See
+[CHANGELOG.md](CHANGELOG.md) for the unified `dag_studio` enhancer hook and
+step-by-step guide.
+
+Source version **0.1.15** registration PR:
+[#178468](https://github.com/JuliaRegistries/General/pull/178468).
 
 Source version **0.1.14** was superseded on `main` before tagging.
 

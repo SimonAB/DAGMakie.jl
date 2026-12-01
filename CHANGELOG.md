@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.2.0 - 2026-12-01
+
+### Added
+
+- Internal `_STUDIO_ENHANCER` hook in `dag_studio` allowing companion packages
+  such as `CausalWorkbench.jl` to extend `dag_studio(...)` cleanly via multiple
+  dispatch (`TemporalDAGSpec`, `(DAGState, DataFrame)`, `share = :funnel`) with
+  zero type piracy or extra dependencies in `DAGMakie.jl`.
+- Complete step-by-step Graph Studio, Temporal Workbench, Data/LMTP, and
+  Tailscale collaborative sharing guide in `docs/src/guide/studio.md`.
+
 ## 0.1.15 - 2026-12-01
 
 ### Added
