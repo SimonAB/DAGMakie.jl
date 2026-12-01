@@ -99,7 +99,7 @@ export evaluate_query, preview_command, dag_studio
 export NodeID, DAGState, DAGNodeState, DAGEdgeState, DAGQuery, derive_graph
 export node_state
 export Command, StateDiff, apply_command!
-export AddNode, RemoveNode, MoveNode, RenameNode, AddEdge, RemoveEdge, SetQuery, Undo, Redo
+export AddNode, RemoveNode, MoveNode, RenameNode, SetNodeMetadata, AddEdge, RemoveEdge, SetQuery, Undo, Redo
 
 # Convenience pattern functions
 export dagplot_chain, dagplot_fork, dagplot_collider

@@ -100,10 +100,33 @@ layout.
 [`DAGState`](@ref) and validated command bus in a companion
 `CausalWorkbench.jl` package so `DAGMakie.jl` stays lean:
 
-- **Time-scrubber & temporal unrolling (Phase 2):** expose `CausalDynamics.jl`
-  orthogonal temporal fields (`temporal_support`, `value_representation`,
-  `ReferentSpec`, edge lags) with a horizon slider animating rolled feedback
-  graphs into time-indexed slices.
+- **Time-scrubber & temporal unrolling (Phase 2, available in `CausalWorkbench.jl`):**
+  exposes `CausalDynamics.jl` orthogonal temporal fields (`temporal_support`,
+  `value_representation`, `ReferentSpec`, edge lags) with a horizon slider
+  animating rolled feedback graphs into time-indexed slices and flagging
+  treatment–confounder feedback:
+
+  ```julia
+  using DAGMakie, CausalDynamics, CausalWorkbench, Bonito
+
+  state = DAGState(; graph_kind = :digraph)
+  apply_command!(state, AddNode(NodeID("G"), "Genotype"; position = (0.0, 3.0),
+      metadata = Dict(:temporal_support => :global, :value_representation => :attribute, :referent_id => :host)))
+  apply_command!(state, AddNode(NodeID("A"), "Treatment"; position = (0.0, 1.5),
+      metadata = Dict(:temporal_support => :pointwise, :value_representation => :event)))
+  apply_command!(state, AddNode(NodeID("L"), "ImmuneState"; position = (2.0, 2.5),
+      metadata = Dict(:temporal_support => :pointwise, :value_representation => :state)))
+  apply_command!(state, AddNode(NodeID("Y"), "Burden"; position = (4.0, 1.5),
+      metadata = Dict(:temporal_support => :pointwise, :value_representation => :interval_summary)))
+  apply_command!(state, AddEdge(NodeID("G"), NodeID("L"); lag = 0))
+  apply_command!(state, AddEdge(NodeID("A"), NodeID("L"); lag = 0))
+  apply_command!(state, AddEdge(NodeID("A"), NodeID("Y"); lag = 0))
+  apply_command!(state, AddEdge(NodeID("L"), NodeID("Y"); lag = 0))
+  apply_command!(state, AddEdge(NodeID("Y"), NodeID("L"); lag = 1))
+  apply_command!(state, SetQuery(DAGQuery(exposure = [NodeID("A")], outcome = [NodeID("Y")])))
+
+  server = causal_workbench(state; port = 8091, horizon = 3)
+  ```
 - **Executable mechanisms & on-node sparklines (Phase 2):** attach
   `CausalDynamics` SCM/CDM and SciML ODE/SDE mechanisms to nodes, showing
   inline marginal/trajectory sparklines (observational, interventional,

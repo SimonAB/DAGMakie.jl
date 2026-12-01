@@ -466,12 +466,26 @@ function mountStudio(host, commands, responses) {
             const dx = b.x-a.x, dy = b.y-a.y;
             const length = Math.hypot(dx,dy) || 1;
             const ux = dx/length, uy = dy/length;
-            const x1 = a.x + ux*radius, y1 = a.y + uy*radius;
-            const x2 = b.x - ux*radius, y2 = b.y - uy*radius;
-            const bow = edge.type === "Bidirected" ? Math.max(radius,length/6) : 0;
-            const d = edge.src === edge.dst
-                ? `M ${a.x-radius/2} ${a.y-radius/2} c ${-radius*2} ${-radius*3} ${radius*3} ${-radius*3} ${radius} 0`
-                : `M ${x1} ${y1} Q ${(x1+x2)/2-uy*bow} ${(y1+y2)/2+ux*bow} ${x2} ${y2}`;
+            const hasReverse = edge.type === "Directed" && edge.src !== edge.dst &&
+                state.edges.some(other => other !== edge && other.type === "Directed" &&
+                    other.src === edge.dst && other.dst === edge.src);
+            const bow = edge.type === "Bidirected" ? Math.max(radius, length/6) :
+                hasReverse ? Math.max(radius * 1.2, length/5.5) : 0;
+            let d;
+            if (edge.src === edge.dst) {
+                d = `M ${a.x-radius/2} ${a.y-radius/2} c ${-radius*2} ${-radius*3} ${radius*3} ${-radius*3} ${radius} 0`;
+            } else if (bow !== 0) {
+                const cx = (a.x + b.x)/2 - uy*bow, cy = (a.y + b.y)/2 + ux*bow;
+                const sdx = cx - a.x, sdy = cy - a.y, sl = Math.hypot(sdx, sdy) || 1;
+                const edx = cx - b.x, edy = cy - b.y, el = Math.hypot(edx, edy) || 1;
+                const x1 = a.x + (sdx/sl)*radius, y1 = a.y + (sdy/sl)*radius;
+                const x2 = b.x + (edx/el)*radius, y2 = b.y + (edy/el)*radius;
+                d = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+            } else {
+                const x1 = a.x + ux*radius, y1 = a.y + uy*radius;
+                const x2 = b.x - ux*radius, y2 = b.y - uy*radius;
+                d = `M ${x1} ${y1} L ${x2} ${y2}`;
+            }
             path.setAttribute("d",d);
             if (hit) hit.setAttribute("d",d);
         }
@@ -552,10 +566,13 @@ function mountStudio(host, commands, responses) {
         const id = target(event);
         const p = point(event);
         if (!id && mode === "add") {
-            const newID = crypto.randomUUID();
+            const used = new Set(state.nodes.map(n => n.id));
+            let k = state.nodes.length + 1;
+            while (used.has("n" + k)) k++;
+            const newID = "n" + k;
             mode = null;
             add.setAttribute("aria-pressed","false");
-            send("add_node",{id:newID,label:"Node " + (state.nodes.length+1),position:[p.x,-p.y]});
+            send("add_node",{id:newID,label:"Node " + k,position:[p.x,-p.y]});
             return;
         }
         if (!id) { select(null); return; }

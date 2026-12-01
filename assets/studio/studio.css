@@ -71,3 +71,16 @@
 }
 .dag-studio-legend-item { display:inline-flex; align-items:center; gap:.3rem; }
 .dag-studio-legend svg { flex:none; overflow:visible; }
+.dag-workbench-layout {
+    display:grid;
+    grid-template-columns:minmax(0, 1.45fr) minmax(320px, 1fr);
+    gap:1.25rem;
+    max-width:1440px;
+    margin:1.5rem auto;
+    padding:0 1rem;
+    align-items:start;
+}
+.dag-workbench-layout .dag-studio { max-width:none; margin:0; padding:0; }
+@media (max-width: 980px) {
+    .dag-workbench-layout { grid-template-columns:1fr; }
+}

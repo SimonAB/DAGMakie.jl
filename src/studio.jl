@@ -8,9 +8,9 @@ Bonito server. Each browser session starts with its own copy of the graph.
 Load `Bonito` to activate the editor, and load `CairoMakie` for SVG and PDF
 downloads. Close the server with `close(server)`.
 """
-function dag_studio(state::DAGState=DAGState(); port::Int=8090)
-    return _dag_studio(Val(:bonito), state, port)
+function dag_studio(state::DAGState=DAGState(); port::Int=8090, panels=Function[], title::AbstractString="Causal DAG Studio")
+    return _dag_studio(Val(:bonito), state, port; panels, title)
 end
 
-_dag_studio(::Val, state, port) = throw(ArgumentError("Load Bonito before starting DAG Studio."))
+_dag_studio(::Val, state, port; kwargs...) = throw(ArgumentError("Load Bonito before starting DAG Studio."))
 _studio_export(::Val, state, format) = throw(ArgumentError("Load CairoMakie to export a figure."))

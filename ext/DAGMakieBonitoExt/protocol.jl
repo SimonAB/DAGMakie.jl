@@ -56,7 +56,9 @@ function studio_snapshot(studio)
     return (;
         revision=state.revision, semantic_revision=state.semantic_revision,
         nodes=[(; id=id.value, label=semantics.nodes[id].label,
-                 position=state.layout[id]) for id in semantics.order],
+                 position=state.layout[id],
+                 metadata=Dict(string(k) => string(v) for (k, v) in semantics.nodes[id].metadata))
+               for id in semantics.order],
         edges=[(; src=e.src.value, dst=e.dst.value, type=string(e.edge_type), lag=e.lag)
                for e in semantics.edges],
         query=merge(
@@ -120,10 +122,15 @@ function read_command(state, op, msg)
         return MoveNode(wire_id(msg, "id"), wire_position(msg))
     elseif op == "rename_node"
         return RenameNode(wire_id(msg, "id"), json_field(msg, "label", String))
+    elseif op == "set_node_metadata"
+        raw_meta = json_field(msg, "metadata", AbstractDict)
+        return SetNodeMetadata(wire_id(msg, "id"), raw_meta)
     elseif op == "remove_node"
         return RemoveNode(wire_id(msg, "id"))
     elseif op == "add_edge" || op == "preview_edge"
-        return AddEdge(wire_id(msg, "src"), wire_id(msg, "dst"); edge_type=wire_edge_type(msg))
+        lag = get(msg, "lag", nothing)
+        lag isa Union{Int,Nothing} || throw(ArgumentError("Invalid edge lag."))
+        return AddEdge(wire_id(msg, "src"), wire_id(msg, "dst"); edge_type=wire_edge_type(msg), lag)
     elseif op == "remove_edge"
         lag = get(msg, "lag", nothing)
         lag isa Union{Int,Nothing} || throw(ArgumentError("Invalid edge lag."))

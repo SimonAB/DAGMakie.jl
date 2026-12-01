@@ -15,15 +15,15 @@ function studio_observables(session, seed)
     on(session, commands) do raw
         responses[] = Bonito.JSON.json(studio_request(studio, raw))
     end
-    return commands, responses
+    return commands, responses, studio
 end
 
-function studio_app(initial::DAGState)
+function studio_app(initial::DAGState; panels = Function[], title::AbstractString = "Causal DAG Studio")
     script = Bonito.JSCode([Bonito.JSString(read(joinpath(ASSETS, "studio.js"), String))])
     style = read(joinpath(ASSETS, "studio.css"), String)
     seed = deepcopy(initial)
-    return App(; title="Causal DAG Studio") do session
-        commands, responses = studio_observables(session, seed)
+    return App(; title = String(title)) do session
+        commands, responses, studio = studio_observables(session, seed)
         host = DOM.div()
         Bonito.onload(session, host, js"""
             (element) => {
@@ -31,13 +31,20 @@ function studio_app(initial::DAGState)
                 mountStudio(element, $(commands), $(responses));
             }
         """)
-        return DOM.div(DOM.style(style), host)
+        if isempty(panels)
+            return DOM.div(DOM.style(style), host)
+        end
+        mounted = [panel(session, studio, commands, responses) for panel in panels]
+        return DOM.div(
+            DOM.style(style),
+            DOM.div(host, mounted...; class = "dag-workbench-layout"),
+        )
     end
 end
 
-function DAGMakie._dag_studio(::Val{:bonito}, state::DAGState, port::Int)
+function DAGMakie._dag_studio(::Val{:bonito}, state::DAGState, port::Int; panels = Function[], title::AbstractString = "Causal DAG Studio")
     1 <= port <= 65535 || throw(ArgumentError("Studio port must be between 1 and 65535."))
-    return Server(studio_app(state), "127.0.0.1", port)
+    return Server(studio_app(state; panels, title), "127.0.0.1", port)
 end
 
 end

@@ -37,6 +37,15 @@ struct RenameNode <: Command
     label::String
 end
 
+"""Replace a node's metadata dictionary atomically."""
+struct SetNodeMetadata <: Command
+    id::NodeID
+    metadata::Dict{Symbol, Any}
+end
+
+SetNodeMetadata(id::NodeID, metadata::AbstractDict) =
+    SetNodeMetadata(id, Dict{Symbol, Any}(Symbol(k) => v for (k, v) in metadata))
+
 """
     AddEdge(src, dst; edge_type=Directed, lag=nothing, metadata=Dict())
 
@@ -210,6 +219,14 @@ function _apply!(snapshot::DAGSnapshot, command::RenameNode)
     label = _validate_label(command.label)
     node.label == label && return NO_DAG_CHANGE
     snapshot.semantics.nodes[node.id] = DAGNodeSemantics(node.id, label, node.node_type, node.metadata)
+    return DAGChange(true, false, false)
+end
+
+function _apply!(snapshot::DAGSnapshot, command::SetNodeMetadata)
+    node = _require_node(snapshot.semantics, command.id)
+    next_meta = copy(command.metadata)
+    node.metadata == next_meta && return NO_DAG_CHANGE
+    snapshot.semantics.nodes[node.id] = DAGNodeSemantics(node.id, node.label, node.node_type, next_meta)
     return DAGChange(true, false, false)
 end
 
