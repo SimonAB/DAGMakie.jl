@@ -482,15 +482,18 @@ function _collect_layers(node_layers::Vector{Int}, stable_order::Vector{Int})
 end
 
 function _barycentric_sweeps!(g::Graphs.AbstractGraph, layers::Vector{Vector{Int}}; sweeps::Int = 6)
+    n = Graphs.nv(g)
+    order_lookup = zeros(Float64, n)
+    scores = zeros(Float64, n)
     for _ in 1:sweeps
-        order_lookup = _layer_order_lookup(layers)
+        _fill_layer_order!(order_lookup, layers)
         for layer_id in 2:length(layers)
-            _sort_layer_by_neighbours!(layers[layer_id], Graphs.inneighbors, order_lookup, g)
+            _sort_layer_by_neighbours!(layers[layer_id], Graphs.inneighbors, order_lookup, scores, g)
         end
 
-        order_lookup = _layer_order_lookup(layers)
+        _fill_layer_order!(order_lookup, layers)
         for layer_id in (length(layers) - 1):-1:1
-            _sort_layer_by_neighbours!(layers[layer_id], Graphs.outneighbors, order_lookup, g)
+            _sort_layer_by_neighbours!(layers[layer_id], Graphs.outneighbors, order_lookup, scores, g)
         end
     end
 
@@ -532,11 +535,10 @@ function count_layered_crossings(g::Graphs.AbstractGraph, layers::Vector{Vector{
     return total
 end
 
-function _layer_order_lookup(layers::Vector{Vector{Int}})
-    lookup = Dict{Int, Float64}()
+function _fill_layer_order!(lookup::Vector{Float64}, layers::Vector{Vector{Int}})
     for layer in layers
         for (index, node) in enumerate(layer)
-            lookup[node] = Float64(index)
+            @inbounds lookup[node] = Float64(index)
         end
     end
     return lookup
@@ -544,23 +546,29 @@ end
 
 function _sort_layer_by_neighbours!(
     layer_nodes::Vector{Int},
-    neighbour_function,
-    order_lookup::Dict{Int, Float64},
+    neighbour_function::F,
+    order_lookup::Vector{Float64},
+    scores::Vector{Float64},
     g::Graphs.AbstractGraph,
-)
+) where {F}
     isempty(layer_nodes) && return layer_nodes
 
-    scores = Dict{Int, Float64}()
     for node in layer_nodes
         neighbours = neighbour_function(g, node)
-        scores[node] = if isempty(neighbours)
-            order_lookup[node]
+        if isempty(neighbours)
+            @inbounds scores[node] = order_lookup[node]
         else
-            mean(order_lookup[neighbour] for neighbour in neighbours)
+            acc = 0.0
+            cnt = 0
+            for neighbour in neighbours
+                @inbounds acc += order_lookup[neighbour]
+                cnt += 1
+            end
+            @inbounds scores[node] = acc / cnt
         end
     end
 
-    sort!(layer_nodes, by = node -> (scores[node], order_lookup[node], node))
+    sort!(layer_nodes, by = node -> (@inbounds(scores[node]), @inbounds(order_lookup[node]), node))
     return layer_nodes
 end
 

@@ -8,9 +8,13 @@ mutable struct StudioSession
     lock::ReentrantLock
     identified_revision::Int
     identification::Any
+    code_revision::Int
+    code_semantic_revision::Int
+    dagitty_cache::Any
+    julia_cache::Any
 end
 
-StudioSession(state) = StudioSession(deepcopy(state), ReentrantLock(), -1, nothing)
+StudioSession(state) = StudioSession(deepcopy(state), ReentrantLock(), -1, nothing, -1, -1, nothing, nothing)
 
 struct ImportGraph <: Command
     state::DAGState
@@ -53,6 +57,12 @@ function studio_snapshot(studio)
         studio.identification = DAGMakie.evaluate_query(state)
         studio.identified_revision = state.semantic_revision
     end
+    if studio.code_revision != state.revision || studio.code_semantic_revision != state.semantic_revision
+        studio.dagitty_cache = studio_code(to_dagitty, state)
+        studio.julia_cache = studio_code(to_julia_code, state)
+        studio.code_revision = state.revision
+        studio.code_semantic_revision = state.semantic_revision
+    end
     return (;
         revision=state.revision, semantic_revision=state.semantic_revision,
         nodes=[(; id=id.value, label=semantics.nodes[id].label,
@@ -67,8 +77,8 @@ function studio_snapshot(studio)
         ),
         undo=!isempty(state.history.undo), redo=!isempty(state.history.redo),
         identification=wire_identification(studio.identification),
-        dagitty=studio_code(to_dagitty, state),
-        julia=studio_code(to_julia_code, state),
+        dagitty=studio.dagitty_cache,
+        julia=studio.julia_cache,
     )
 end
 

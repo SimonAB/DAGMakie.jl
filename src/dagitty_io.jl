@@ -239,7 +239,7 @@ function to_dagitty(state::DAGState)
         println(io, "  ", _dagitty_quote(id.value), " [", join(attrs, ", "), "]")
     end
     for edge in state.semantics.edges
-        edge.lag === nothing && edge.edge_type in (Directed, Bidirected) ||
+        something(edge.lag, 0) == 0 && edge.edge_type in (Directed, Bidirected) ||
             throw(ArgumentError("DAGitty DAG export supports only unlagged directed and bidirected edges"))
         src, dst = edge.src.value, edge.dst.value
         bidirected = edge.edge_type == Bidirected

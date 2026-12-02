@@ -137,16 +137,27 @@ Validate and apply one command atomically. Pass the last observed revision to
 reject stale edits. Accepted changes create an undo entry, and new edits clear
 the redo stack. A rejected command leaves the graph and history intact.
 """
+function apply_command!(state::DAGState, ::Undo;
+    expected_revision::Union{Nothing, Int} = nothing,
+)
+    expected_revision === nothing || expected_revision == state.revision ||
+        throw(ArgumentError("Stale graph revision $expected_revision. Current revision is $(state.revision)."))
+    return _restore!(state, state.history.undo, state.history.redo)
+end
+
+function apply_command!(state::DAGState, ::Redo;
+    expected_revision::Union{Nothing, Int} = nothing,
+)
+    expected_revision === nothing || expected_revision == state.revision ||
+        throw(ArgumentError("Stale graph revision $expected_revision. Current revision is $(state.revision)."))
+    return _restore!(state, state.history.redo, state.history.undo)
+end
+
 function apply_command!(state::DAGState, command::Command;
     expected_revision::Union{Nothing, Int} = nothing,
 )
     expected_revision === nothing || expected_revision == state.revision ||
         throw(ArgumentError("Stale graph revision $expected_revision. Current revision is $(state.revision)."))
-    if command isa Undo
-        return _restore!(state, state.history.undo, state.history.redo)
-    elseif command isa Redo
-        return _restore!(state, state.history.redo, state.history.undo)
-    end
     candidate = _command_snapshot(state, command)
     change = _apply!(candidate, command)
     change === NO_DAG_CHANGE && return _state_diff(state, change)

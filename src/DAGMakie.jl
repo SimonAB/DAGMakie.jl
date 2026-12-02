@@ -201,4 +201,18 @@ export query_to_string
 export DEFAULT_NODE_SIZE, DEFAULT_NODE_COLOR, DEFAULT_EDGE_COLOR
 export DEFAULT_LABEL_FONTSIZE, DEFAULT_LABEL_DISTANCE, DEFAULT_LABEL_POSITION, DEFAULT_SELFEDGE_SIZE
 
+using PrecompileTools: @setup_workload, @compile_workload
+
+@setup_workload begin
+    @compile_workload begin
+        _s = from_dagitty("dag { Z -> X; Z -> Y; X -> Y; X [exposure]; Y [outcome] }")
+        to_dagitty(_s)
+        to_julia_code(_s)
+        _g = DiGraph(3)
+        add_edge!(_g, 1, 2); add_edge!(_g, 1, 3); add_edge!(_g, 2, 3)
+        _lay = compute_graph_layout(_g)
+        compute_auto_label_aligns(_g, _lay.positions)
+    end
+end
+
 end # module

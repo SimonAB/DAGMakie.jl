@@ -72,21 +72,19 @@ function compute_auto_label_aligns(g::AbstractGraph, node_positions::AbstractVec
         node_pos = node_positions[node]
         edge_angles = Float64[]
 
-        # Collect angles of ALL incident edges (both incoming and outgoing)
+        # Collect angles of ALL incident edges (both incoming and outgoing) in O(deg(node))
         # Direction is FROM current node TO the connected node
-        for other in 1:n
-            if has_edge(g, other, node)  # Incoming edge
-                other_pos = node_positions[other]
-                dx = Float64(other_pos[1] - node_pos[1])
-                dy = Float64(other_pos[2] - node_pos[2])
-                push!(edge_angles, atan(dy, dx))
-            end
-            if has_edge(g, node, other)  # Outgoing edge
-                other_pos = node_positions[other]
-                dx = Float64(other_pos[1] - node_pos[1])
-                dy = Float64(other_pos[2] - node_pos[2])
-                push!(edge_angles, atan(dy, dx))
-            end
+        for other in Graphs.inneighbors(g, node)
+            other_pos = node_positions[other]
+            dx = Float64(other_pos[1] - node_pos[1])
+            dy = Float64(other_pos[2] - node_pos[2])
+            push!(edge_angles, atan(dy, dx))
+        end
+        for other in Graphs.outneighbors(g, node)
+            other_pos = node_positions[other]
+            dx = Float64(other_pos[1] - node_pos[1])
+            dy = Float64(other_pos[2] - node_pos[2])
+            push!(edge_angles, atan(dy, dx))
         end
 
         # Default alignment for isolated nodes
