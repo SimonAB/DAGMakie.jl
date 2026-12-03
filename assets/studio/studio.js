@@ -24,6 +24,7 @@ function mountStudio(host, commands, responses) {
     const mathRow = html("div");
     mathRow.className = "dag-studio-math-panel";
     mathRow.setAttribute("aria-label", "Structural and identification equations");
+    let scmAllOpen = false;
     const previewStatus = html("output");
     previewStatus.setAttribute("aria-live", "polite");
     const canvas = svg("svg", {viewBox:"-6 -4 12 8", role:"group", "aria-label":"Causal graph"});
@@ -377,14 +378,15 @@ function mountStudio(host, commands, responses) {
             };
         };
 
-        // 1. Structural (SCM) row: always shown for active graph
+        // 1. Structural (SCM) row: focused on selected node, outcome, or system
         const scmTargets = [];
         for (const id of intervened) {
             if (!scmTargets.includes(id)) scmTargets.push(id);
         }
-        const focusId = (selectedNode && !latentSet.has(selectedNode))
-            ? selectedNode
-            : (state.query?.outcome?.[0] && !latentSet.has(state.query.outcome[0]) ? state.query.outcome[0] : null);
+        const hasSelected = Boolean(selectedNode && !latentSet.has(selectedNode));
+        const hasOutcome = Boolean(state.query?.outcome?.[0] && !latentSet.has(state.query.outcome[0]));
+        const focusId = hasSelected ? selectedNode : (hasOutcome ? state.query.outcome[0] : null);
+        const scmLabel = hasSelected ? "SCM (selected)" : (hasOutcome ? "SCM (outcome)" : "SCM (system)");
         if (focusId) {
             if (!scmTargets.includes(focusId)) scmTargets.push(focusId);
         } else {
@@ -400,10 +402,51 @@ function mountStudio(host, commands, responses) {
                 if (i) mmlParts.push(mo(";"), m("mspace", ""));
                 mmlParts.push(eq.mml);
             });
-            addMathItem("SCM", mrow(...mmlParts), eqs.map(eq => eq.tex).join(", \\quad "));
+            addMathItem(scmLabel, mrow(...mmlParts), eqs.map(eq => eq.tex).join(", \\quad "));
         }
 
-        if (!identification || identification.status !== "identified") return;
+        const appendAllScmDrawer = () => {
+            const observedIds = state.nodes.filter(n => !latentSet.has(n.id)).map(n => n.id);
+            if (observedIds.length < 2) return;
+            const allDetails = html("details");
+            allDetails.className = "dag-studio-scm-all";
+            allDetails.open = scmAllOpen;
+            listen(allDetails, "toggle", () => { scmAllOpen = allDetails.open; });
+            allDetails.append(html("summary", "All structural equations (" + observedIds.length + ")"));
+            const body = html("div");
+            body.className = "dag-studio-scm-all-body";
+            const list = html("div");
+            list.className = "dag-studio-scm-list";
+            const allEqs = observedIds.map(scmEqFor);
+            for (const eq of allEqs) {
+                const line = html("div");
+                line.className = "dag-studio-math";
+                const math = m("math", eq.mml);
+                math.setAttribute("display", "inline");
+                line.append(math);
+                list.append(line);
+            }
+            const alignedTex = "\\begin{aligned}\n" +
+                allEqs.map(eq => eq.tex.replace(" := ", " &:= ")).join(" \\\\\n") +
+                "\n\\end{aligned}";
+            const copyAll = button(body, "LaTeX", () => {
+                if (!navigator.clipboard) return;
+                navigator.clipboard.writeText(alignedTex).then(() => {
+                    copyAll.textContent = "Copied";
+                    setTimeout(() => { copyAll.textContent = "LaTeX"; }, 1200);
+                });
+            });
+            copyAll.className = "dag-studio-copy-latex";
+            copyAll.setAttribute("aria-label", "Copy all structural equations as LaTeX");
+            body.prepend(list);
+            allDetails.append(body);
+            mathRow.append(allDetails);
+        };
+
+        if (!identification || identification.status !== "identified") {
+            appendAllScmDrawer();
+            return;
+        }
 
         // 2 & 3. Expectation (measure-agnostic) and Distribution (Pearl P/∑) rows
         const {strategy, adjustment_sets, mediators} = identification;
@@ -542,6 +585,7 @@ function mountStudio(host, commands, responses) {
         }
         addMathItem("Expectation", expExpr, expTex);
         addMathItem("Distribution", distExpr, distTex);
+        appendAllScmDrawer();
     }
 
     function describe(identification) {

@@ -55,7 +55,7 @@
 }
 .dag-studio-math-row {
     display:grid;
-    grid-template-columns:5.9rem minmax(0, 1fr) auto;
+    grid-template-columns:7.8rem minmax(0, 1fr) auto;
     align-items:baseline;
     gap:.55rem;
 }
@@ -72,6 +72,27 @@
     overflow-x:auto;
 }
 .dag-studio-copy-latex { font-size:.78rem !important; padding:.14rem .42rem !important; }
+.dag-studio-scm-all {
+    margin-top:.2rem !important;
+    font-size:.9rem;
+    color:#485464;
+}
+.dag-studio-scm-all summary { margin-bottom:.3rem; }
+.dag-studio-scm-all-body {
+    display:grid;
+    grid-template-columns:minmax(0, 1fr) auto;
+    align-items:start;
+    gap:.55rem;
+    padding:.35rem .55rem;
+    background:#f8fafc;
+    border:1px solid #d5dee7;
+    border-radius:.3rem;
+}
+.dag-studio-scm-list {
+    display:flex;
+    flex-direction:column;
+    gap:.18rem;
+}
 @media (max-width: 640px) {
     .dag-studio-math-row { grid-template-columns:minmax(0, 1fr) auto; }
     .dag-studio-math-label { grid-column:1 / -1; }
