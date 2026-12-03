@@ -73,11 +73,18 @@ certificate for total-effect queries.
   M-bias, overcontrol (conditioning on a mediator or its descendant),
   post-treatment collider / selection bias, and case-control bias, matching the
   18 models of Cinelli, Forney & Pearl (2024).
-- **Typeset formulas:** identified effects display a Pearlian summary alongside
-  offline MathML notation (e.g.
-  ``P(Y \mid \operatorname{do}(X)) = \sum_{Z} P(Y \mid X, Z)\, P(Z)`` and
-  ``P(Y \mid \operatorname{do}(X, M)) = \sum_{W} P(Y \mid X, M, W)\, P(W)``)
-  and a **Copy LaTeX** button.
+- **Typeset formulas (SCM, Expectation, Distribution):** below the diagram,
+  offline MathML discloses all three mathematical representations side-by-side,
+  each with its own **LaTeX** copy button:
+  1. **SCM** — structural equations ``Y := f_Y(\operatorname{Pa}(Y), U_Y)``
+     (updating to ``X := x`` under **Preview do(·)**, showing shared ``U_{A,B}``
+     for bidirected edges and lag subscripts when lagged edges are present, and
+     focusing on the selected node or outcome).
+  2. **Expectation** — measure-agnostic identification estimand (e.g.
+     ``\mathbb{E}[Y^{\operatorname{do}(x)}] = \mathbb{E}_Z[\mathbb{E}[Y \mid x, Z]]``).
+  3. **Distribution** — Pearl's distributional formula (e.g.
+     ``P(Y \mid \operatorname{do}(X)) = \sum_{Z} P(Y \mid X, Z)\, P(Z)`` and
+     ``P(Y \mid \operatorname{do}(X, M)) = \sum_{W} P(Y \mid X, M, W)\, P(W)``).
 - **Preview do(·):** toggling **Preview do(·)** on one or more nodes severs
   their incoming edges non-destructively (graph surgery ``G_{\overline{W}}``)
   and updates both path highlighting and adjustment sets live.

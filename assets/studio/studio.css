@@ -47,18 +47,35 @@
 .dag-studio summary { cursor:pointer; margin-bottom:.5rem; }
 .dag-studio textarea { display:block; width:100%; box-sizing:border-box; font-family:monospace; margin:.4rem 0; }
 .dag-studio output { display:block; }
-.dag-studio-math-row {
+.dag-studio-math-panel {
     display:flex;
-    flex-wrap:wrap;
-    align-items:center;
-    gap:.6rem;
-    margin:.3rem 0 .45rem;
+    flex-direction:column;
+    gap:.32rem;
+    margin:.4rem 0 .5rem;
+}
+.dag-studio-math-row {
+    display:grid;
+    grid-template-columns:5.9rem minmax(0, 1fr) auto;
+    align-items:baseline;
+    gap:.55rem;
+}
+.dag-studio-math-label {
+    font-size:.76rem;
+    font-weight:600;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+    color:#586878;
 }
 .dag-studio-math {
-    font: 1.05rem/1.45 "STIX Two Math", "Cambria Math", Georgia, serif;
+    font: 1.02rem/1.45 "STIX Two Math", "Cambria Math", Georgia, serif;
     color:#1f3a52;
+    overflow-x:auto;
 }
-.dag-studio-copy-latex { font-size:.82rem !important; padding:.18rem .45rem !important; }
+.dag-studio-copy-latex { font-size:.78rem !important; padding:.14rem .42rem !important; }
+@media (max-width: 640px) {
+    .dag-studio-math-row { grid-template-columns:minmax(0, 1fr) auto; }
+    .dag-studio-math-label { grid-column:1 / -1; }
+}
 .dag-studio-hint { margin:.3rem 0; color:#485464; font-size:.9rem; }
 .dag-studio-legend {
     display:flex;

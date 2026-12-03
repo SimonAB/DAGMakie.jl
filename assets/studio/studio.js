@@ -22,19 +22,8 @@ function mountStudio(host, commands, responses) {
     const status = html("output");
     status.setAttribute("aria-live", "polite");
     const mathRow = html("div");
-    mathRow.className = "dag-studio-math-row";
-    const mathStatus = html("div");
-    mathStatus.className = "dag-studio-math";
-    let currentLatex = "";
-    const copyLatex = button(mathRow, "Copy LaTeX", () => {
-        if (!currentLatex || !navigator.clipboard) return;
-        navigator.clipboard.writeText(currentLatex).then(() => {
-            copyLatex.textContent = "Copied";
-            setTimeout(() => { copyLatex.textContent = "Copy LaTeX"; }, 1200);
-        });
-    });
-    copyLatex.className = "dag-studio-copy-latex";
-    mathRow.prepend(mathStatus);
+    mathRow.className = "dag-studio-math-panel";
+    mathRow.setAttribute("aria-label", "Structural and identification equations");
     const previewStatus = html("output");
     previewStatus.setAttribute("aria-live", "polite");
     const canvas = svg("svg", {viewBox:"-6 -4 12 8", role:"group", "aria-label":"Causal graph"});
@@ -274,10 +263,8 @@ function mountStudio(host, commands, responses) {
     }
 
     function renderMath(identification) {
-        mathStatus.replaceChildren();
-        currentLatex = "";
-        copyLatex.hidden = true;
-        if (!identification || identification.status !== "identified") return;
+        mathRow.replaceChildren();
+        if (!state || !state.nodes.length) return;
         const mml = "http://www.w3.org/1998/Math/MathML";
         const m = (tag, ...children) => {
             const el = document.createElementNS(mml, tag);
@@ -287,111 +274,274 @@ function mountStudio(host, commands, responses) {
         const mi = text => m(text.length === 1 ? "mi" : "mtext", text);
         const mo = text => m("mo", text);
         const mrow = (...children) => m("mrow", ...children);
-        const listRow = names => {
+        const listNodes = nodes => {
             const items = [];
-            names.forEach((n, i) => {
+            nodes.forEach((n, i) => {
                 if (i) items.push(mo(","));
-                items.push(mi(n));
+                items.push(n);
             });
             return mrow(...items);
         };
+        const listRow = names => listNodes(names.map(mi));
         const paren = (...inner) => mrow(mo("("), ...inner, mo(")"));
+        const bracket = (...inner) => mrow(mo("["), ...inner, mo("]"));
         const prob = (...inner) => mrow(m("mi", "P"), paren(...inner));
+        const expOp = (sub, ...inner) => mrow(
+            sub ? m("msub", m("mi", "𝔼"), sub) : m("mi", "𝔼"),
+            bracket(...inner),
+        );
         const doOp = names => mrow(m("mtext", "do"), paren(listRow(Array.isArray(names) ? names : [names])));
         const sumOver = names => m("msub", mo("∑"), listRow(names));
         const texVar = s => s.length === 1 ? s : "\\text{" + s.replace(/([\\{}#$%&_^~])/g, "\\$1") + "}";
+        const lowerVal = s => s.length === 1 ? s.toLowerCase() : s;
+        const texLower = s => texVar(lowerVal(s));
+        const addMathItem = (labelText, expr, latex) => {
+            const row = html("div");
+            row.className = "dag-studio-math-row";
+            const tag = html("span", labelText);
+            tag.className = "dag-studio-math-label";
+            const exprBox = html("div");
+            exprBox.className = "dag-studio-math";
+            const math = m("math", expr);
+            math.setAttribute("display", "inline");
+            exprBox.append(math);
+            const copyBtn = button(row, "LaTeX", () => {
+                if (!latex || !navigator.clipboard) return;
+                navigator.clipboard.writeText(latex).then(() => {
+                    copyBtn.textContent = "Copied";
+                    setTimeout(() => { copyBtn.textContent = "LaTeX"; }, 1200);
+                });
+            });
+            copyBtn.className = "dag-studio-copy-latex";
+            copyBtn.setAttribute("aria-label", "Copy " + labelText + " LaTeX");
+            row.prepend(tag, exprBox);
+            mathRow.append(row);
+        };
 
-        const {strategy, adjustment_sets, mediators} = identification;
         const name = id => state.nodes.find(node => node.id === id)?.label || id;
+        const latentSet = new Set(state.query?.latent || []);
+        const intervened = state.query?.intervention_preview || [];
+        const intervenedSet = new Set(intervened);
+        const hasLag = state.edges.some(e => e.type === "Directed" && e.lag != null && e.lag > 0);
+        const varMml = (lbl, lag) => {
+            if (!hasLag) return mi(lbl);
+            const sub = lag && lag > 0 ? mrow(m("mi", "t"), mo("−"), m("mn", String(lag))) : m("mi", "t");
+            return m("msub", mi(lbl), sub);
+        };
+        const varTex = (lbl, lag) => {
+            const tv = texVar(lbl);
+            if (!hasLag) return tv;
+            return lag && lag > 0 ? tv + "_{t-" + lag + "}" : tv + "_{t}";
+        };
+        const scmEqFor = id => {
+            const lbl = name(id);
+            if (intervenedSet.has(id)) {
+                const rhsLbl = lowerVal(lbl);
+                return {
+                    mml: mrow(varMml(lbl, 0), mo(":="), mi(rhsLbl)),
+                    tex: varTex(lbl, 0) + " := " + texVar(rhsLbl),
+                };
+            }
+            const argMml = [];
+            const argTex = [];
+            const seenParents = new Set();
+            for (const edge of state.edges) {
+                if (edge.type === "Directed" && edge.dst === id) {
+                    const lag = edge.lag || 0;
+                    const key = edge.src + "@" + lag;
+                    if (seenParents.has(key)) continue;
+                    seenParents.add(key);
+                    const plbl = name(edge.src);
+                    argMml.push(varMml(plbl, lag));
+                    argTex.push(varTex(plbl, lag));
+                }
+            }
+            const seenBi = new Set();
+            for (const edge of state.edges) {
+                if (edge.type === "Bidirected" && (edge.src === id || edge.dst === id)) {
+                    const other = edge.src === id ? edge.dst : edge.src;
+                    const pair = [lbl, name(other)].sort();
+                    const key = pair.join(",");
+                    if (seenBi.has(key)) continue;
+                    seenBi.add(key);
+                    argMml.push(m("msub", m("mi", "U"), listRow(pair)));
+                    argTex.push("U_{" + pair.map(texVar).join(",") + "}");
+                }
+            }
+            const uSub = hasLag ? mrow(mi(lbl), mo(","), m("mi", "t")) : mi(lbl);
+            argMml.push(m("msub", m("mi", "U"), uSub));
+            argTex.push(hasLag ? "U_{" + texVar(lbl) + ",t}" : "U_{" + texVar(lbl) + "}");
+            return {
+                mml: mrow(varMml(lbl, 0), mo(":="), m("msub", m("mi", "f"), mi(lbl)), paren(listNodes(argMml))),
+                tex: varTex(lbl, 0) + " := f_{" + texVar(lbl) + "}(" + argTex.join(", ") + ")",
+            };
+        };
+
+        // 1. Structural (SCM) row: always shown for active graph
+        const scmTargets = [];
+        for (const id of intervened) {
+            if (!scmTargets.includes(id)) scmTargets.push(id);
+        }
+        const focusId = (selectedNode && !latentSet.has(selectedNode))
+            ? selectedNode
+            : (state.query?.outcome?.[0] && !latentSet.has(state.query.outcome[0]) ? state.query.outcome[0] : null);
+        if (focusId) {
+            if (!scmTargets.includes(focusId)) scmTargets.push(focusId);
+        } else {
+            for (const node of state.nodes) {
+                if (!latentSet.has(node.id) && !scmTargets.includes(node.id)) scmTargets.push(node.id);
+                if (scmTargets.length >= 6) break;
+            }
+        }
+        if (scmTargets.length) {
+            const eqs = scmTargets.map(scmEqFor);
+            const mmlParts = [];
+            eqs.forEach((eq, i) => {
+                if (i) mmlParts.push(mo(";"), m("mspace", ""));
+                mmlParts.push(eq.mml);
+            });
+            addMathItem("SCM", mrow(...mmlParts), eqs.map(eq => eq.tex).join(", \\quad "));
+        }
+
+        if (!identification || identification.status !== "identified") return;
+
+        // 2 & 3. Expectation (measure-agnostic) and Distribution (Pearl P/∑) rows
+        const {strategy, adjustment_sets, mediators} = identification;
         const x = state.query?.exposure?.[0] ? name(state.query.exposure[0]) : "X";
         const y = state.query?.outcome?.[0] ? name(state.query.outcome[0]) : "Y";
         const vars = (strategy === "frontdoor" ? mediators : adjustment_sets?.[0]) || [];
         const zNames = vars.map(name);
         const tx = texVar(x), ty = texVar(y), tz = zNames.map(texVar).join(", ");
+        const lx = lowerVal(x), tlx = texLower(x);
 
-        let expr;
+        let expExpr, expTex, distExpr, distTex;
         if (strategy === "indirect_zero") {
-            expr = mrow(m("mtext", "NIE"), paren(mi(x), mo("→"), mi(y)), mo("="), m("mn", "0"));
-            currentLatex = "\\operatorname{NIE}(" + tx + " \\to " + ty + ") = 0";
+            expExpr = mrow(m("mtext", "NIE"), paren(mi(x), mo("→"), mi(y)), mo("="), m("mn", "0"));
+            expTex = "\\operatorname{NIE}(" + tx + " \\to " + ty + ") = 0";
+            distExpr = mrow(m("mtext", "NIE"), paren(mi(x), mo("→"), mi(y)), mo("="), m("mn", "0"));
+            distTex = expTex;
         } else if (strategy === "mediation_formula") {
             const mNames = (mediators || []).map(name);
             const wNames = (adjustment_sets?.[0] || []).map(name);
             const tm = mNames.map(texVar).join(", ");
             const tw = wNames.map(texVar).join(", ");
             const x0 = () => m("msub", mi(x), m("mn", "0"));
-            const x1 = m("msub", mi(x), m("mn", "1"));
+            const x1 = () => m("msub", mi(x), m("mn", "1"));
+            const lx0 = () => m("msub", mi(lx), m("mn", "0"));
+            const lx1 = () => m("msub", mi(lx), m("mn", "1"));
+            const tx0 = tx + "_0", tx1 = tx + "_1";
+            const tlx0 = tlx + "_0", tlx1 = tlx + "_1";
+            // Expectation form
+            const innerY = wNames.length
+                ? expOp(null, mi(y), mo("|"), lx0(), mo(","), listRow(mNames), mo(","), listRow(wNames))
+                : expOp(null, mi(y), mo("|"), lx0(), mo(","), listRow(mNames));
+            const innerY2 = wNames.length
+                ? expOp(null, mi(y), mo("|"), lx0(), mo(","), listRow(mNames), mo(","), listRow(wNames))
+                : expOp(null, mi(y), mo("|"), lx0(), mo(","), listRow(mNames));
+            const subM1 = wNames.length ? mrow(listRow(mNames), mo("|"), lx1(), mo(","), listRow(wNames)) : mrow(listRow(mNames), mo("|"), lx1());
+            const subM0 = wNames.length ? mrow(listRow(mNames), mo("|"), lx0(), mo(","), listRow(wNames)) : mrow(listRow(mNames), mo("|"), lx0());
+            const diffExp = mrow(expOp(subM1, innerY), mo("−"), expOp(subM0, innerY2));
+            expExpr = mrow(
+                m("mtext", "NIE"), paren(mi(x), mo("→"), mi(y)), mo("="),
+                wNames.length ? expOp(listRow(wNames), diffExp) : diffExp,
+            );
+            expTex = wNames.length
+                ? "\\operatorname{NIE}(" + tx + " \\to " + ty + ") = \\mathbb{E}_{" + tw + "}\\!\\left[\\mathbb{E}_{" + tm + " \\mid " + tlx1 + ", " + tw + "}[\\mathbb{E}[" + ty + " \\mid " + tlx0 + ", " + tm + ", " + tw + "]] - \\mathbb{E}_{" + tm + " \\mid " + tlx0 + ", " + tw + "}[\\mathbb{E}[" + ty + " \\mid " + tlx0 + ", " + tm + ", " + tw + "]]\\right]"
+                : "\\operatorname{NIE}(" + tx + " \\to " + ty + ") = \\mathbb{E}_{" + tm + " \\mid " + tlx1 + "}[\\mathbb{E}[" + ty + " \\mid " + tlx0 + ", " + tm + "]] - \\mathbb{E}_{" + tm + " \\mid " + tlx0 + "}[\\mathbb{E}[" + ty + " \\mid " + tlx0 + ", " + tm + "]]";
+            // Distributional form
             const yCond = wNames.length ? [x0(), mo(","), listRow(mNames), mo(","), listRow(wNames)] : [x0(), mo(","), listRow(mNames)];
-            const mCond1 = wNames.length ? [x1, mo(","), listRow(wNames)] : [x1];
+            const mCond1 = wNames.length ? [x1(), mo(","), listRow(wNames)] : [x1()];
             const mCond0 = wNames.length ? [x0(), mo(","), listRow(wNames)] : [x0()];
-            const bracket = mrow(
-                mo("["),
+            const diffProb = bracket(
                 prob(listRow(mNames), mo("|"), ...mCond1),
                 mo("−"),
                 prob(listRow(mNames), mo("|"), ...mCond0),
-                mo("]"),
             );
             const rhs = wNames.length
-                ? mrow(sumOver(wNames), sumOver(mNames), prob(mi(y), mo("|"), ...yCond), bracket, prob(listRow(wNames)))
-                : mrow(sumOver(mNames), prob(mi(y), mo("|"), ...yCond), bracket);
-            expr = mrow(m("mtext", "NIE"), paren(mi(x), mo("→"), mi(y)), mo("="), rhs);
-            const tx0 = tx + "_0", tx1 = tx + "_1";
-            currentLatex = wNames.length
+                ? mrow(sumOver(wNames), sumOver(mNames), prob(mi(y), mo("|"), ...yCond), diffProb, prob(listRow(wNames)))
+                : mrow(sumOver(mNames), prob(mi(y), mo("|"), ...yCond), diffProb);
+            distExpr = mrow(m("mtext", "NIE"), paren(mi(x), mo("→"), mi(y)), mo("="), rhs);
+            distTex = wNames.length
                 ? "\\operatorname{NIE}(" + tx + " \\to " + ty + ") = \\sum_{" + tw + "} \\sum_{" + tm + "} P(" + ty + " \\mid " + tx0 + ", " + tm + ", " + tw + ")\\,[P(" + tm + " \\mid " + tx1 + ", " + tw + ") - P(" + tm + " \\mid " + tx0 + ", " + tw + ")]\\, P(" + tw + ")"
                 : "\\operatorname{NIE}(" + tx + " \\to " + ty + ") = \\sum_{" + tm + "} P(" + ty + " \\mid " + tx0 + ", " + tm + ")\\,[P(" + tm + " \\mid " + tx1 + ") - P(" + tm + " \\mid " + tx0 + ")]";
         } else if (strategy === "direct_zero") {
-            expr = mrow(m("mtext", "CDE"), paren(mi(x), mo("→"), mi(y)), mo("="), m("mn", "0"));
-            currentLatex = "\\operatorname{CDE}(" + tx + " \\to " + ty + ") = 0";
+            expExpr = mrow(m("mtext", "CDE"), paren(mi(x), mo("→"), mi(y)), mo("="), m("mn", "0"));
+            expTex = "\\operatorname{CDE}(" + tx + " \\to " + ty + ") = 0";
+            distExpr = mrow(m("mtext", "CDE"), paren(mi(x), mo("→"), mi(y)), mo("="), m("mn", "0"));
+            distTex = expTex;
         } else if (strategy === "direct_adjustment") {
             const mIds = mediators || [];
             const wIds = vars.filter(id => !mIds.includes(id));
             const mNames = mIds.map(name);
             const wNames = wIds.map(name);
             const doNames = [x, ...mNames];
+            const doLow = [lx, ...mNames.map(lowerVal)];
             const condNames = [x, ...mNames, ...wNames];
+            const condLow = [lx, ...mNames.map(lowerVal), ...wNames];
             const tDo = doNames.map(texVar).join(", ");
+            const tDoLow = doLow.map(texVar).join(", ");
             const tCond = condNames.map(texVar).join(", ");
+            const tCondLow = condLow.map(texVar).join(", ");
+            const yDo = m("msup", mi(y), doOp(doLow));
             if (wNames.length) {
                 const tw = wNames.map(texVar).join(", ");
-                expr = mrow(
+                expExpr = mrow(expOp(null, yDo), mo("="), expOp(listRow(wNames), expOp(null, mi(y), mo("|"), listRow(condLow))));
+                expTex = "\\mathbb{E}[" + ty + "^{\\operatorname{do}(" + tDoLow + ")}] = \\mathbb{E}_{" + tw + "}\\!\\left[\\mathbb{E}[" + ty + " \\mid " + tCondLow + "]\\right]";
+                distExpr = mrow(
                     prob(mi(y), mo("|"), doOp(doNames)), mo("="),
                     sumOver(wNames), prob(mi(y), mo("|"), listRow(condNames)),
                     prob(listRow(wNames)),
                 );
-                currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tDo + ")) = \\sum_{" + tw + "} P(" + ty +
+                distTex = "P(" + ty + " \\mid \\operatorname{do}(" + tDo + ")) = \\sum_{" + tw + "} P(" + ty +
                     " \\mid " + tCond + ")\\, P(" + tw + ")";
             } else {
-                expr = mrow(
+                expExpr = mrow(expOp(null, yDo), mo("="), expOp(null, mi(y), mo("|"), listRow(condLow)));
+                expTex = "\\mathbb{E}[" + ty + "^{\\operatorname{do}(" + tDoLow + ")}] = \\mathbb{E}[" + ty + " \\mid " + tCondLow + "]";
+                distExpr = mrow(
                     prob(mi(y), mo("|"), doOp(doNames)), mo("="),
                     prob(mi(y), mo("|"), listRow(condNames)),
                 );
-                currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tDo + ")) = P(" + ty + " \\mid " + tCond + ")";
+                distTex = "P(" + ty + " \\mid \\operatorname{do}(" + tDo + ")) = P(" + ty + " \\mid " + tCond + ")";
             }
         } else if (strategy === "frontdoor") {
             const xp = () => m("msup", mi(x), mo("′"));
-            expr = mrow(
+            const yDo = m("msup", mi(y), doOp(lx));
+            expExpr = mrow(
+                expOp(null, yDo), mo("="),
+                expOp(mrow(listRow(zNames), mo("|"), mi(lx)), expOp(xp(), expOp(null, mi(y), mo("|"), xp(), mo(","), listRow(zNames)))),
+            );
+            expTex = "\\mathbb{E}[" + ty + "^{\\operatorname{do}(" + tlx + ")}] = \\mathbb{E}_{" + tz + " \\mid " + tlx + "}\\!\\left[\\mathbb{E}_{" + tx + "'}\\!\\left[\\mathbb{E}[" + ty + " \\mid " + tx + "', " + tz + "]\\right]\\right]";
+            distExpr = mrow(
                 prob(mi(y), mo("|"), doOp(x)), mo("="),
                 sumOver(zNames), prob(listRow(zNames), mo("|"), mi(x)),
                 sumOver([x + "′"]), prob(mi(y), mo("|"), xp(), mo(","), listRow(zNames)),
                 prob(xp()),
             );
-            currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = \\sum_{" + tz + "} P(" + tz +
+            distTex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = \\sum_{" + tz + "} P(" + tz +
                 " \\mid " + tx + ") \\sum_{" + tx + "'} P(" + ty + " \\mid " + tx + "', " + tz + ")\\, P(" + tx + "')";
         } else if (zNames.length) {
-            expr = mrow(
+            const yDo = m("msup", mi(y), doOp(lx));
+            expExpr = mrow(
+                expOp(null, yDo), mo("="),
+                expOp(listRow(zNames), expOp(null, mi(y), mo("|"), mi(lx), mo(","), listRow(zNames))),
+            );
+            expTex = "\\mathbb{E}[" + ty + "^{\\operatorname{do}(" + tlx + ")}] = \\mathbb{E}_{" + tz + "}\\!\\left[\\mathbb{E}[" + ty + " \\mid " + tlx + ", " + tz + "]\\right]";
+            distExpr = mrow(
                 prob(mi(y), mo("|"), doOp(x)), mo("="),
                 sumOver(zNames), prob(mi(y), mo("|"), mi(x), mo(","), listRow(zNames)),
                 prob(listRow(zNames)),
             );
-            currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = \\sum_{" + tz + "} P(" + ty +
+            distTex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = \\sum_{" + tz + "} P(" + ty +
                 " \\mid " + tx + ", " + tz + ")\\, P(" + tz + ")";
         } else {
-            expr = mrow(prob(mi(y), mo("|"), doOp(x)), mo("="), prob(mi(y), mo("|"), mi(x)));
-            currentLatex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = P(" + ty + " \\mid " + tx + ")";
+            const yDo = m("msup", mi(y), doOp(lx));
+            expExpr = mrow(expOp(null, yDo), mo("="), expOp(null, mi(y), mo("|"), mi(lx)));
+            expTex = "\\mathbb{E}[" + ty + "^{\\operatorname{do}(" + tlx + ")}] = \\mathbb{E}[" + ty + " \\mid " + tlx + "]";
+            distExpr = mrow(prob(mi(y), mo("|"), doOp(x)), mo("="), prob(mi(y), mo("|"), mi(x)));
+            distTex = "P(" + ty + " \\mid \\operatorname{do}(" + tx + ")) = P(" + ty + " \\mid " + tx + ")";
         }
-        const math = m("math", expr);
-        math.setAttribute("display", "inline");
-        mathStatus.append(math);
-        copyLatex.hidden = !currentLatex;
+        addMathItem("Expectation", expExpr, expTex);
+        addMathItem("Distribution", distExpr, distTex);
     }
 
     function describe(identification) {
@@ -525,6 +675,7 @@ function mountStudio(host, commands, responses) {
         selectedNode = id;
         selectedEdge = null;
         updateControls();
+        if (state) renderMath(state.identification);
     }
     function send(op, fields={}) {
         if (!state || pending) return;
