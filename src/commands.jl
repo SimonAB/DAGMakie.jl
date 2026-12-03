@@ -31,7 +31,7 @@ struct MoveNode <: Command
     position::DAGPosition
 end
 
-"""Set a node's display label without changing its identity."""
+"""Rename a node's display label and update its `NodeID` across edges, layout, and query roles."""
 struct RenameNode <: Command
     id::NodeID
     label::String
@@ -226,11 +226,41 @@ function _apply!(snapshot::DAGSnapshot, command::MoveNode)
 end
 
 function _apply!(snapshot::DAGSnapshot, command::RenameNode)
-    node = _require_node(snapshot.semantics, command.id)
+    old_id = command.id
+    node = _require_node(snapshot.semantics, old_id)
     label = _validate_label(command.label)
-    node.label == label && return NO_DAG_CHANGE
-    snapshot.semantics.nodes[node.id] = DAGNodeSemantics(node.id, label, node.node_type, node.metadata)
-    return DAGChange(true, false, false)
+    new_id = NodeID(strip(label))
+    if new_id == old_id
+        node.label == label && return NO_DAG_CHANGE
+        snapshot.semantics.nodes[old_id] = DAGNodeSemantics(old_id, label, node.node_type, node.metadata)
+        return DAGChange(true, false, false)
+    end
+    haskey(snapshot.semantics.nodes, new_id) &&
+        throw(ArgumentError("Node ID $(repr(new_id.value)) already exists."))
+    delete!(snapshot.semantics.nodes, old_id)
+    snapshot.semantics.nodes[new_id] = DAGNodeSemantics(new_id, label, node.node_type, node.metadata)
+    idx = findfirst(==(old_id), snapshot.semantics.order)
+    idx !== nothing && (snapshot.semantics.order[idx] = new_id)
+    for (i, edge) in pairs(snapshot.semantics.edges)
+        if edge.src == old_id || edge.dst == old_id
+            snapshot.semantics.edges[i] = DAGEdgeState(
+                edge.src == old_id ? new_id : edge.src,
+                edge.dst == old_id ? new_id : edge.dst,
+                edge.edge_type,
+                edge.lag,
+                edge.metadata,
+            )
+        end
+    end
+    pos = pop!(snapshot.layout, old_id)
+    snapshot.layout[new_id] = pos
+    roles = _query_roles(snapshot.query)
+    query_changed = any(role -> old_id in role, roles)
+    if query_changed
+        replace_id = role -> NodeID[id == old_id ? new_id : id for id in role]
+        snapshot.query = DAGQuery(map(replace_id, roles)..., snapshot.query.estimand)
+    end
+    return DAGChange(true, true, query_changed)
 end
 
 function _apply!(snapshot::DAGSnapshot, command::SetNodeMetadata)

@@ -48,8 +48,23 @@
         @test length(state.semantics.edges) == 2
 
         apply_command!(state, RenameNode(y, "Response"))
-        @test state.semantics.nodes[y].label == "Response"
+        y_renamed = NodeID("Response")
+        @test !haskey(state.semantics.nodes, y)
+        @test state.semantics.nodes[y_renamed].label == "Response"
+        @test state.semantics.order == [x, u, y_renamed]
+        @test state.layout[y_renamed] == (4.0, 2.0)
+        @test state.query.outcome == [y_renamed]
+        @test any(e -> e.src == x && e.dst == y_renamed, state.semantics.edges)
+        @test_throws ArgumentError apply_command!(state, RenameNode(y_renamed, x.value))
         @test isempty(state.history.redo)
+
+        apply_command!(state, Undo())
+        @test haskey(state.semantics.nodes, y)
+        @test !haskey(state.semantics.nodes, y_renamed)
+        @test state.query.outcome == [y]
+        apply_command!(state, Redo())
+        @test haskey(state.semantics.nodes, y_renamed)
+        @test state.query.outcome == [y_renamed]
     end
 
     @testset "Static rendering" begin
@@ -64,7 +79,7 @@
         _, _, coloured = dagplot(state; color_by = :ancestors)
         @test coloured[:node_pos][] == plot[:node_pos][]
 
-        apply_command!(state, SetQuery(DAGQuery(intervention_preview = [y])))
+        apply_command!(state, SetQuery(DAGQuery(intervention_preview = [NodeID("Response")])))
         _, _, preview = dagplot(state)
         @test ne(preview[1][]) == 0
         @test ne(derive_graph(state).graph) == 1

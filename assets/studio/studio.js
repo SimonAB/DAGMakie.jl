@@ -612,16 +612,78 @@ function mountStudio(host, commands, responses) {
         return first && second && first.src === second.src && first.dst === second.dst
             && first.type === second.type && first.lag === second.lag;
     }
+    function placeLabel(id, text) {
+        const pos = points.get(id);
+        const angles = [];
+        const normAngle = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        for (const [edge] of edgeElements) {
+            if (edge.src !== id && edge.dst !== id) continue;
+            if (edge.src === edge.dst) {
+                // Self-loop arcs upward (-π/2 in SVG y-down coords)
+                angles.push(normAngle(-Math.PI / 2 - 0.55), normAngle(-Math.PI / 2 + 0.55));
+                continue;
+            }
+            const a = points.get(edge.src), b = points.get(edge.dst);
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const length = Math.hypot(dx, dy) || 1;
+            const ux = dx / length, uy = dy / length;
+            const hasReverse = edge.type === "Directed" &&
+                state.edges.some(other => other !== edge && other.type === "Directed" &&
+                    other.src === edge.dst && other.dst === edge.src);
+            const bow = edge.type === "Bidirected" ? Math.max(radius, length / 6) :
+                hasReverse ? Math.max(radius * 1.2, length / 5.5) : 0;
+            if (bow !== 0) {
+                const cx = (a.x + b.x) / 2 - uy * bow, cy = (a.y + b.y) / 2 + ux * bow;
+                angles.push(normAngle(Math.atan2(cy - pos.y, cx - pos.x)));
+            } else {
+                const other = edge.src === id ? b : a;
+                angles.push(normAngle(Math.atan2(other.y - pos.y, other.x - pos.x)));
+            }
+        }
+        let theta = Math.PI / 2; // default below node when isolated
+        if (angles.length === 1) {
+            theta = normAngle(angles[0] + Math.PI);
+        } else if (angles.length > 1) {
+            angles.sort((a, b) => a - b);
+            let bestGap = -1;
+            for (let i = 0; i < angles.length; i++) {
+                const next = i + 1 < angles.length ? angles[i + 1] : angles[0] + 2 * Math.PI;
+                const gap = next - angles[i];
+                const mid = normAngle(angles[i] + gap / 2);
+                // Prefer below/above slightly on near-ties (e.g. horizontal chain A -> B -> C)
+                const score = gap + 0.02 * Math.abs(Math.sin(mid));
+                if (score > bestGap) {
+                    bestGap = score;
+                    theta = mid;
+                }
+            }
+        }
+        const cos = Math.cos(theta), sin = Math.sin(theta);
+        const dist = radius * 1.48;
+        const anchor = cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
+        const baseline = sin > 0.35 ? "hanging" : sin < -0.35 ? "auto" : "central";
+        set(text, {
+            x: cos * dist,
+            y: sin * dist,
+            "text-anchor": anchor,
+            "dominant-baseline": baseline,
+            "font-size": radius * 0.92,
+        });
+    }
     function draw(movedID) {
-        for (const [id,{group,circle,text}] of nodeElements) {
+        const labelTargets = movedID ? new Set([movedID]) : null;
+        for (const [id,{group,circle}] of nodeElements) {
             if (movedID && id !== movedID) continue;
             const {x,y} = points.get(id);
             group.setAttribute("transform",`translate(${x} ${y})`);
             circle.setAttribute("r",radius);
-            set(text,{y:radius*2.06,"font-size":radius*0.92});
         }
         for (const [edge,path,hit] of edgeElements) {
             if (movedID && movedID !== edge.src && movedID !== edge.dst) continue;
+            if (labelTargets) {
+                labelTargets.add(edge.src);
+                labelTargets.add(edge.dst);
+            }
             const a = points.get(edge.src), b = points.get(edge.dst);
             const dx = b.x-a.x, dy = b.y-a.y;
             const length = Math.hypot(dx,dy) || 1;
@@ -648,6 +710,10 @@ function mountStudio(host, commands, responses) {
             }
             path.setAttribute("d",d);
             if (hit) hit.setAttribute("d",d);
+        }
+        for (const [id,{text}] of nodeElements) {
+            if (labelTargets && !labelTargets.has(id)) continue;
+            placeLabel(id, text);
         }
     }
     function updateControls() {
@@ -682,7 +748,7 @@ function mountStudio(host, commands, responses) {
         const request = ++sequence;
         if (op === "preview_edge") latestPreview = request;
         else {
-            pending = {request,op};
+            pending = {request,op,fields};
             host.setAttribute("aria-busy","true");
             latestPreview = 0;
         }
@@ -693,6 +759,9 @@ function mountStudio(host, commands, responses) {
         const message = JSON.parse(raw);
         if (pending && pending.request === message.request) {
             if (!message.error && pending.op.startsWith("import_")) dirty = false;
+            if (!message.error && pending.op === "rename_node" && selectedNode === pending.fields.id) {
+                selectedNode = String(pending.fields.label || "").trim();
+            }
             pending = null;
             host.setAttribute("aria-busy","false");
         }
