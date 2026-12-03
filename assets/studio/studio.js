@@ -128,6 +128,7 @@ function mountStudio(host, commands, responses) {
     });
 
     const drawer = html("details");
+    drawer.className = "dag-studio-code-drawer";
     drawer.append(html("summary","Graph code"));
     const codeType = html("select");
     codeType.setAttribute("aria-label","Graph code format");
