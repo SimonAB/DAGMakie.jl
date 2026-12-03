@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.3.0 - 2026-12-03
+
+### Breaking
+
+- Retired deprecated plotting keyword aliases (`auto_align_labels`,
+  `auto_align_graph`, `show_original`, `relabel_nodes`); use `label_position`,
+  `label_obstacle_graph`, `show_removed_edges`, and `do_node_labels`.
+
+### Performance
+
+- Switched outer-label auto-align to O(V+E), reused barycentric layout buffers,
+  cached Graph Studio codegen, dispatched Undo/Redo cleanly, and added a
+  `PrecompileTools` workload.
+
+### Changed
+
+- Widened `CausalDynamics` weakdep compat to include `0.6`.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added

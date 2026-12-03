@@ -83,7 +83,7 @@
         _, _, p_manual = dagplot_intervention(g, int;
             labels = ["Z", "X", "Y"],
             nlabels_align = manual_align,
-            auto_align_labels = false,
+            label_position = :inner,
         )
         @test p_manual[:nlabels_align_processed][] == manual_align
     end

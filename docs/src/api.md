@@ -19,19 +19,19 @@ Public symbols in `DAGMakie` are organised across five reference pages:
 - [Layout & themes](api/layout_and_themes.md) — layered/SCC layouts, label
   alignment and sizing, edge routing, themes, and node-type styling.
 
-## Preferred keyword names
+## Keyword names
 
-Public plotting prefers discoverable names; legacy aliases still work:
+Public plotting uses discoverable names (legacy aliases were retired in `0.3.0`):
 
-| Prefer | Alias (removed from public API) |
-|--------|---------------------------------|
-| `labels` | `nlabels` (GraphMakie pass-through still accepted) |
-| `label_position = :outer` | former `auto_align_labels=true` |
-| `label_obstacle_graph` | former `auto_align_graph` |
-| `color_by` | former `smart` |
-| `exposure` | former `treatment` (colouring kwargs) |
-| `show_removed_edges` | former `show_original` |
-| `do_node_labels` | former `relabel_nodes` |
-| `OUTER_LABEL_*` | former `AUTO_ALIGN_*` |
+| Keyword | Notes |
+|---------|-------|
+| `labels` | `nlabels` remains accepted as a GraphMakie pass-through |
+| `label_position = :outer` | `:outer` (default) or `:inner` (replaces `auto_align_labels`) |
+| `label_obstacle_graph` | Graph for outer-label angular gaps (replaces `auto_align_graph`) |
+| `color_by` | `:ancestors`, `:ancestors_temporal`, or `:adjustment` |
+| `exposure` | Exposure node index for role colouring |
+| `show_removed_edges` | Overlay severed parent edges after `do(·)` (replaces `show_original`) |
+| `do_node_labels` | Rewrite node labels to `do(·)` text (replaces `relabel_nodes`) |
+| `OUTER_LABEL_*` | Outer-label default constants |
 
 GraphMakie pass-throughs keep the `nlabels_*` / `elabels_*` prefixes.

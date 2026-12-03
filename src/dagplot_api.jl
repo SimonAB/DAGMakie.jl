@@ -248,7 +248,6 @@ function dagplot!(ax, g::Graphs.AbstractGraph;
     nlabels = nothing,
     nlabels_align = DEFAULT_LABEL_ALIGN,
     label_position::Union{Nothing, Symbol} = nothing,
-    auto_align_labels = nothing,
     label_obstacle_graph = nothing,
     fit_node_size_to_labels = false,
     nlabels_distance = nothing,
@@ -258,7 +257,7 @@ function dagplot!(ax, g::Graphs.AbstractGraph;
     kwargs...
 )
     resolved_nlabels = resolve_nlabels(; labels = labels, nlabels = nlabels)
-    outer_labels = resolve_outer_labels(label_position; auto_align_labels = auto_align_labels)
+    outer_labels = resolve_outer_labels(label_position)
     resolved_label_position = outer_labels ? :outer : :inner
     resolved_node_gap = resolve_node_gap(node_gap; outer_labels = outer_labels)
     resolved_obstacle = resolve_label_obstacle_graph(;

@@ -299,10 +299,7 @@ function apply_smart_kwargs(
     # Role label colours are for in-node text (white on role fills). Outer
     # labels sit on the figure background and need dark text unless the caller
     # set `nlabels_color` explicitly.
-    if resolve_outer_labels(
-            get(merged, :label_position, nothing);
-            auto_align_labels = get(merged, :auto_align_labels, nothing),
-        )
+    if resolve_outer_labels(get(merged, :label_position, nothing))
         user_label_color = get(kwargs, :nlabels_color, nothing)
         if user_label_color === nothing
             merged[:nlabels_color] = OUTER_LABEL_COLOR

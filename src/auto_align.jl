@@ -242,39 +242,19 @@ function align_to_direction(align::Tuple{Symbol, Symbol})
 end
 
 """
-    resolve_outer_labels(label_position=nothing; auto_align_labels=nothing) -> Bool
+    resolve_outer_labels(label_position=nothing) -> Bool
 
 Whether labels should sit **outside** the nodes.
 
-Preferred API: `label_position = :outer` (default) or `:inner`. When
-`label_position` is omitted (`nothing`), the legacy `auto_align_labels::Bool`
-flag is accepted (`true` for `:outer`, `false` for `:inner`). Passing both an
-explicit `label_position` and a conflicting `auto_align_labels` throws an
-`ArgumentError`.
+Accepts `label_position = :outer` (default), `:inner`, or `nothing` (uses
+[`DEFAULT_LABEL_POSITION`](@ref)).
 """
-function resolve_outer_labels(
-    label_position::Union{Nothing, Symbol} = nothing;
-    auto_align_labels = nothing,
-)
-    if auto_align_labels !== nothing && !(auto_align_labels isa Bool)
-        throw(ArgumentError(
-            "auto_align_labels must be a Bool or nothing, got $(repr(auto_align_labels))",
-        ))
-    end
-    if label_position === nothing
-        return auto_align_labels === nothing ? (DEFAULT_LABEL_POSITION === :outer) : auto_align_labels
-    end
+function resolve_outer_labels(label_position::Union{Nothing, Symbol} = nothing)
+    label_position === nothing && return DEFAULT_LABEL_POSITION === :outer
     label_position in (:inner, :outer) || throw(ArgumentError(
         "label_position must be :inner or :outer, got $(repr(label_position))",
     ))
-    outer = label_position === :outer
-    if auto_align_labels !== nothing && auto_align_labels != outer
-        throw(ArgumentError(
-            "conflicting label_position=$(repr(label_position)) and " *
-            "auto_align_labels=$(repr(auto_align_labels)); prefer label_position= alone",
-        ))
-    end
-    return outer
+    return label_position === :outer
 end
 
 """
@@ -338,24 +318,11 @@ function resolve_nlabels(; labels = nothing, nlabels = nothing)
 end
 
 """
-    resolve_label_obstacle_graph(; label_obstacle_graph=nothing, auto_align_graph=nothing)
+    resolve_label_obstacle_graph(; label_obstacle_graph=nothing)
 
-Graph used only for outer-label angular gaps. Prefer `label_obstacle_graph=`;
-`auto_align_graph=` is a deprecated alias.
+Graph used only for outer-label angular gaps.
 """
-function resolve_label_obstacle_graph(;
-    label_obstacle_graph = nothing,
-    auto_align_graph = nothing,
-)
-    if label_obstacle_graph !== nothing && auto_align_graph !== nothing &&
-            label_obstacle_graph !== auto_align_graph
-        throw(ArgumentError(
-            "conflicting label_obstacle_graph= and auto_align_graph=; " *
-            "prefer label_obstacle_graph= alone",
-        ))
-    end
-    return label_obstacle_graph !== nothing ? label_obstacle_graph : auto_align_graph
-end
+resolve_label_obstacle_graph(; label_obstacle_graph = nothing) = label_obstacle_graph
 
 """
     resolve_color_by(; color_by=nothing)
@@ -391,52 +358,20 @@ function resolve_exposure(; exposure = nothing)
 end
 
 """
-    resolve_show_removed_edges(; show_removed_edges=nothing, show_original=nothing)
+    resolve_show_removed_edges(; show_removed_edges=nothing) -> Bool
 
-Whether to overlay severed parent edges after `do(·)`. Prefer
-`show_removed_edges=`; `show_original=` is a deprecated alias. Default `true`.
+Whether to overlay severed parent edges after `do(·)`. Default `true`.
 """
-function resolve_show_removed_edges(;
-    show_removed_edges = nothing,
-    show_original = nothing,
-)
-    if show_removed_edges !== nothing && show_original !== nothing &&
-            show_removed_edges != show_original
-        throw(ArgumentError(
-            "conflicting show_removed_edges= and show_original=; " *
-            "prefer show_removed_edges= alone",
-        ))
-    end
-    if show_removed_edges !== nothing
-        return show_removed_edges
-    elseif show_original !== nothing
-        return show_original
-    else
-        return true
-    end
-end
+resolve_show_removed_edges(; show_removed_edges = nothing) =
+    show_removed_edges === nothing ? true : Bool(show_removed_edges)
 
 """
-    resolve_do_node_labels(; do_node_labels=nothing, relabel_nodes=nothing)
+    resolve_do_node_labels(; do_node_labels=nothing) -> Bool
 
-Whether to rewrite node labels to `do(·)` text. Prefer `do_node_labels=`;
-`relabel_nodes=` is a deprecated alias. Default `false`.
+Whether to rewrite node labels to `do(·)` text. Default `false`.
 """
-function resolve_do_node_labels(; do_node_labels = nothing, relabel_nodes = nothing)
-    if do_node_labels !== nothing && relabel_nodes !== nothing &&
-            do_node_labels != relabel_nodes
-        throw(ArgumentError(
-            "conflicting do_node_labels= and relabel_nodes=; prefer do_node_labels= alone",
-        ))
-    end
-    if do_node_labels !== nothing
-        return do_node_labels
-    elseif relabel_nodes !== nothing
-        return relabel_nodes
-    else
-        return false
-    end
-end
+resolve_do_node_labels(; do_node_labels = nothing) =
+    do_node_labels === nothing ? false : Bool(do_node_labels)
 
 """
     resolve_node_gap(node_gap; outer_labels::Bool) -> Real

@@ -16,10 +16,7 @@ function _spec_defaults(spec::DAGSpec, kwargs)
     node_types = [node.type for node in spec.nodes]
     node_count = length(spec.nodes)
     fit_labels = get(kwargs, :fit_node_size_to_labels, true) !== false
-    outer_labels = resolve_outer_labels(
-        get(kwargs, :label_position, nothing);
-        auto_align_labels = get(kwargs, :auto_align_labels, nothing),
-    )
+    outer_labels = resolve_outer_labels(get(kwargs, :label_position, nothing))
     fontsize = haskey(kwargs, :nlabels_fontsize) && kwargs[:nlabels_fontsize] !== nothing ?
         kwargs[:nlabels_fontsize] : style_config.label_fontsize
 
@@ -301,7 +298,6 @@ function dagplot!(ax, mg::MixedGraph;
     nlabels = nothing,
     nlabels_align = DEFAULT_LABEL_ALIGN,
     label_position::Union{Nothing, Symbol} = nothing,
-    auto_align_labels = nothing,
     nlabels_distance = nothing,
     nlabels_fontsize = nothing,
     nlabels_color = nothing,
@@ -309,7 +305,7 @@ function dagplot!(ax, mg::MixedGraph;
     kwargs...
 )
     nlabels = resolve_nlabels(; labels = labels, nlabels = nlabels)
-    outer_labels = resolve_outer_labels(label_position; auto_align_labels = auto_align_labels)
+    outer_labels = resolve_outer_labels(label_position)
     resolved_node_gap = resolve_node_gap(node_gap; outer_labels = outer_labels)
     p = dagplot!(ax, mg.directed;
         layout = layout,

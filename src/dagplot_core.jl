@@ -186,10 +186,7 @@ function _dagplot_core!(ax, g::Graphs.AbstractGraph;
         # `label_obstacle_graph` lets callers (e.g. intervention overlays) include
         # edges that are drawn but not present on `g` (grey removed parents).
         align_graph = something(
-            resolve_label_obstacle_graph(;
-                label_obstacle_graph = label_obstacle_graph,
-                auto_align_graph = auto_align_graph,
-            ),
+            resolve_label_obstacle_graph(; label_obstacle_graph = label_obstacle_graph),
             g,
         )
         auto_settings = resolve_auto_align_label_settings(

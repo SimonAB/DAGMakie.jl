@@ -239,12 +239,11 @@ function dagplot_highlighted!(
     nlabels = nothing,
     nlabels_fontsize = nothing,
     label_position::Union{Nothing, Symbol} = nothing,
-    auto_align_labels = nothing,
     kwargs...
 )
     style_config = _resolve_style(style)
     nlabels = resolve_nlabels(; labels = labels, nlabels = nlabels)
-    outer_labels = resolve_outer_labels(label_position; auto_align_labels = auto_align_labels)
+    outer_labels = resolve_outer_labels(label_position)
     resolved_node_size = something(node_size, style_config.node_size)
     resolved_node_color = something(node_color, style_config.node_color)
     resolved_node_strokewidth = something(node_strokewidth, style_config.node_strokewidth)

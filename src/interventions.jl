@@ -276,23 +276,14 @@ function dagplot_intervention!(
     nlabels_fontsize = nothing,
     nlabels_color = nothing,
     label_position::Union{Nothing, Symbol} = nothing,
-    auto_align_labels = nothing,
     show_removed_edges = nothing,
-    show_original = nothing,
     do_node_labels = nothing,
-    relabel_nodes = nothing,
     kwargs...
 )
     nlabels = resolve_nlabels(; labels = labels, nlabels = nlabels)
-    outer_labels = resolve_outer_labels(label_position; auto_align_labels = auto_align_labels)
-    show_removed = resolve_show_removed_edges(;
-        show_removed_edges = show_removed_edges,
-        show_original = show_original,
-    )
-    rewrite_do_labels = resolve_do_node_labels(;
-        do_node_labels = do_node_labels,
-        relabel_nodes = relabel_nodes,
-    )
+    outer_labels = resolve_outer_labels(label_position)
+    show_removed = resolve_show_removed_edges(; show_removed_edges = show_removed_edges)
+    rewrite_do_labels = resolve_do_node_labels(; do_node_labels = do_node_labels)
     # Apply intervention
     g_do = do_surgery(g, intervention.nodes)
     
@@ -441,10 +432,7 @@ function dagplot_comparison(
         layer_gap = haskey(kwargs, :layer_gap) ? kwargs[:layer_gap] : 2.6,
         node_gap = resolve_node_gap(
             get(kwargs, :node_gap, nothing);
-            outer_labels = resolve_outer_labels(
-                get(kwargs, :label_position, nothing);
-                auto_align_labels = get(kwargs, :auto_align_labels, nothing),
-            ),
+            outer_labels = resolve_outer_labels(get(kwargs, :label_position, nothing)),
         ),
         component_gap = haskey(kwargs, :component_gap) ? kwargs[:component_gap] : 3.2,
         scc_radius = haskey(kwargs, :scc_radius) ? kwargs[:scc_radius] : 0.9,

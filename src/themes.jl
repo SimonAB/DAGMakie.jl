@@ -180,7 +180,7 @@ Preset styling configuration for DAG visualisation.
 - `arrow_size::Real`: Arrowhead size
 - `arrow_shift`: Arrow position (`:end` or Float64)
 - `label_fontsize::Real`: Label font size
-- `label_color::Symbol`: Label colour
+- `label_color`: Label colour (Symbol or Makie colourant)
 - `label_distance::Real`: Label distance from node
 - `padding::Float64`: Padding fraction
 """
