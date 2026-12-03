@@ -1,18 +1,34 @@
 # Interventions (`do(·)`)
 
-Graph surgery and intervention *plots* live in DAGMakie. Display follows Pearl’s
-`do(·)` graph surgery (Pearl, 2009). `do_surgery` is **display-only** (mutilate
-a DAG for figures); it is not an identification API.
+```@meta
+CurrentModule = DAGMakie
+```
+
+The [observational and intervention graphs tutorial](../tutorial-causal-diagrams.md)
+shows which arrows change when baseline parasite burden is set to a specified level.
+
+## Read the graph under intervention
+
+A perfect intervention replaces the assignments of the intervened variables and
+leaves the other assignments intact. An incoming arrow represents a parent of an
+assignment, so replacing an assignment with a constant removes its incoming
+arrows. Conditioning on a measured value describes an observed subpopulation.
+[Pearl (1995), Definition 2](https://doi.org/10.1093/biomet/82.4.669)
+
+In a diagram with ``W \rightarrow A``, ``W \rightarrow Y`` and ``A \rightarrow Y``,
+setting ``A`` removes ``W \rightarrow A`` while preserving the other two edges.
+The drawing shows which assignment changes. The intervention label can record the
+value used, and you need structural assignments to calculate outcomes under it.
 
 ## Boundary with CausalDynamics.jl
 
-DAGMakie reuses Pearl names (`Intervention`, `CausalQuery`, `do_surgery`) for
-diagram rendering only. For whether an effect is identifiable, and for
-executable SCM/CDM interventions, use `CausalInference.jl` or
-`CausalDynamics.jl` (`DoIntervention`, `apply_intervention`, `causal_projection`).
-When calling `do_surgery` with a process or semantic `graph_kind`, DAGMakie
-refuses surgery unless you pass an explicit causal projection or set
-`allow_non_causal = true`.
+DAGMakie uses `Intervention`, `CausalQuery` and `do_surgery` for diagram rendering.
+For a graphical identification analysis, see [backdoor adjustment in CausalDynamics](https://simonab.github.io/CausalDynamics.jl/dev/tutorial-adjustment/#Identify-an-adjustment-set).
+For executable interventions, see the [CausalDynamics structural model API](https://simonab.github.io/CausalDynamics.jl/dev/api/scm/)
+or the [CausalWorkbench intervention tutorial](https://simonab.github.io/CausalWorkbench.jl/dev/tutorial-temporal/).
+When starting with a process or semantic graph, obtain an explicit causal
+projection before interpreting the intervention diagram. See
+[intervention inputs and outputs](../api/highlighting_and_do.md) for the graph-kind check.
 
 ## Single-node intervention and removed edges
 

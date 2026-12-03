@@ -7,6 +7,8 @@ where present.
 
 ## Causal diagrams, good controls, and `do(·)` surgery
 
+- Pearl, J. (1995). Causal diagrams for empirical research. *Biometrika*, *82*(4), 669–688. [doi:10.1093/biomet/82.4.669](https://doi.org/10.1093/biomet/82.4.669) — key `Pearl1995` (causal diagrams and graph surgery)
+
 - Pearl, J. (2009). *Causality: Models, Reasoning, and Inference* (2nd ed.). Cambridge University Press, Cambridge. — key `pearl2009causality` (structural diagrams, d-separation, and `do(·)` graph surgery)
 
 - Cinelli, C., Forney, A., & Pearl, J. (2024). A crash course in good and bad controls. *Sociological Methods & Research*, *53*(3), 1071–1104. [doi:10.1177/00491241221099552](https://doi.org/10.1177/00491241221099552) — key `cinelli2024goodbadcontrols` (canonical good-control vs bad-control layouts)

@@ -51,6 +51,23 @@ SMART_COLOR_IRRELEVANT
 
 ## Interventions
 
+### Graph copies, overlays and labels
+
+The [tutorial comparison](../tutorial-causal-diagrams.md) uses a directed causal
+graph with integer vertices and separate display labels. For the interpretation
+of incoming arrows, see the [intervention guide](../guide/interventions.md).
+
+| Interface | Behaviour |
+| :-- | :-- |
+| `do_surgery(g, nodes; graph_kind, allow_non_causal)` | Returns a new `SimpleDiGraph` with the original vertex count and all edges whose destination is outside `nodes`. Use an `Int` or `Vector{Int}` of vertex indices. With a declared process or semantic graph kind, the function raises `ArgumentError` unless `allow_non_causal=true`. |
+| `do_surgery!(g, nodes)` | Removes parent edges in place on a `SimpleDiGraph`. Use `Vector{Int}` for `nodes`. |
+| `dagplot_intervention(g, intervention; kwargs...)` | Returns a figure, axis and plot. Supply the original graph to retain the removed edges as a dashed overlay. `show_removed_edges=false` hides that overlay. `do_node_labels=true` rewrites the intervened node labels. |
+| `Intervention` and `CausalQuery` | Store display information. The `Intervention` label supplies the plot title. For a query carrying an intervention, `query_to_string` formats `P(Y \| do(A))` using the query's treatment and outcome labels. |
+
+The overlay represents removed edges for comparison and leaves the underlying
+post-intervention edge set unchanged. For a quantitative intervention query,
+use a graph and model in [CausalDynamics](https://simonab.github.io/CausalDynamics.jl/dev/api/scm/).
+
 ```@docs
 Intervention
 CausalQuery

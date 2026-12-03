@@ -23,6 +23,9 @@ makedocs(
         "Home" => "index.md",
         "Choosing a diagram" => "orientation.md",
         "Getting Started" => "getting-started.md",
+        "Tutorials" => [
+            "Observational and intervention graphs" => "tutorial-causal-diagrams.md",
+        ],
         "Guides" => [
             "Basic plotting" => "guide/basic.md",
             "Graph studio" => "guide/studio.md",

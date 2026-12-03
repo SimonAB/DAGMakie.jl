@@ -17,6 +17,11 @@ fitting a statistical model.
 [Choosing a diagram](orientation.md) to match your biological question or study
 design to the right graph type and helper.
 
+**Drawing your first intervention?** Work through the [observational and
+intervention graphs tutorial](tutorial-causal-diagrams.md), then use the
+[intervention guide](guide/interventions.md) to interpret the diagrams and the
+[API reference](api/highlighting_and_do.md) to check graph and plot behaviour.
+
 DAGMakie plots directed acyclic, directed cyclic, and mixed causal graphs with
 Makie, building on [GraphMakie.jl](https://github.com/MakieOrg/GraphMakie.jl).
 Defaults omit axes and grids; node types follow common causal-diagram
@@ -49,7 +54,7 @@ DAGMakie when causal figures should live in Julia and Documenter; prefer
 Layouts are deterministic for DAGs (layered) and SCC-aware for cyclic graphs.
 Edges are straight by default; mark curved edges with `:curved`, `CurvedEdge()`,
 or a bow fraction to receive quadratic Bézier samples (`long_edge_routing = :quadratic`)
-([Basic Plotting](guide/basic.md#layout)). Undirected skeletons and
+([Basic Plotting](guide/basic.md#Layout)). Undirected skeletons and
 time-indexed grids cover CPDAG output and unrolled temporal DAGs
 ([Skeletons & Time](guide/skeletons_and_time.md)). Themes
 (`default`, `minimal`, `bold`, `presentation`) control stroke weight and
@@ -61,7 +66,7 @@ Convenience constructors cover chain,
 fork, collider, confounding, and mediation patterns. Edge labels (`elabels`,
 [`structural_edge_labels`](@ref)) carry structural path coefficients or short
 LaTeX mechanism fragments
-([Getting Started](getting-started.md#edge-labels-structural-parameters)). Path
+([Getting Started](getting-started.md#Edge-labels-(structural-parameters))). Path
 helpers accept adjustment sets directly, or load CausalInference /
 CausalDynamics when identification should be computed at plot time.
 
