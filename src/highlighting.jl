@@ -256,7 +256,8 @@ function dagplot_highlighted!(
     resolved_highlight_node_size = something(highlight_node_size, resolved_node_size + 3)
 
     n = nv(g)
-    node_colors = _fill_attribute(resolved_node_color, n)
+    # `Any` so highlight colours (often Symbols) can overwrite hex/string bases.
+    node_colors = Vector{Any}(_fill_attribute(resolved_node_color, n))
     node_sizes = _fill_attribute(resolved_node_size, n)
 
     edge_to_idx = Dict{Tuple{Int, Int}, Int}()
@@ -264,7 +265,7 @@ function dagplot_highlighted!(
         edge_to_idx[(src(e), dst(e))] = idx
     end
 
-    edge_colors_arr = _fill_attribute(resolved_edge_color, ne(g))
+    edge_colors_arr = Vector{Any}(_fill_attribute(resolved_edge_color, ne(g)))
     edge_widths = _fill_attribute(resolved_edge_width, ne(g))
 
     _apply_highlight_node_styles!(node_colors, node_sizes, highlight; highlight_node_size = resolved_highlight_node_size)

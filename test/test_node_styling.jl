@@ -7,23 +7,26 @@
         @test node_type_marker(Latent) == :circle
         @test node_type_marker(Instrument) == :diamond
         
-        # Colours (in-node white-label palette)
-        @test node_type_color(Observed) == DEFAULT_NODE_COLOR
+        # Colours (CausalWorkbench muted role palette; dark labels on light fills)
+        @test node_type_color(Observed) == COLOR_NEUTRAL_FILL
         @test node_type_color(Confounder) == NODE_COLOR_CONFOUNDER
         @test node_type_color(Mediator) == NODE_COLOR_MEDIATOR
-        @test node_type_color(Treatment) == DEFAULT_NODE_COLOR
-        @test node_type_color(Outcome) == DEFAULT_NODE_COLOR
+        @test node_type_color(Treatment) == COLOR_EXPOSURE_FILL
+        @test node_type_color(Outcome) == COLOR_OUTCOME_FILL
         
         # Stroke widths
         @test node_type_strokewidth(Latent) == 2.0
         @test node_type_strokewidth(Observed) == 1.0
         @test node_type_strokewidth(Treatment) == TREATMENT_STROKEWIDTH
         
-        # Stroke colours
+        # Stroke / label colours
         @test node_type_strokecolor(Latent) == :gray
-        @test node_type_strokecolor(Observed) == :black
-        @test node_type_strokecolor(Outcome) == :darkgray
-        @test node_type_label_color(SwigFixed) == :black
+        @test node_type_strokecolor(Observed) == COLOR_NEUTRAL_STROKE
+        @test node_type_strokecolor(Treatment) == COLOR_EXPOSURE_STROKE
+        @test node_type_strokecolor(Outcome) == COLOR_OUTCOME_STROKE
+        @test node_type_label_color(Treatment) == COLOR_ROLE_LABEL
+        @test node_type_label_color(Outcome) == COLOR_ROLE_LABEL
+        @test node_type_label_color(SwigFixed) == COLOR_ROLE_LABEL
     end
     
     @testset "apply_node_type_styling" begin

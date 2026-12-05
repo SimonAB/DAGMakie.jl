@@ -149,7 +149,7 @@ limits to prevent clipping of nodes and labels.
 # Node Keyword Arguments
 - `node_size = DEFAULT_NODE_SIZE`: Node marker size in pixels (theme default 34;
   outer labels use [`OUTER_LABEL_NODE_SIZE`](@ref) unless set explicitly)
-- `node_color = DEFAULT_NODE_COLOR`: Node fill colour (single value or vector; steel-blue by default)
+- `node_color = DEFAULT_NODE_COLOR`: Node fill colour (single value or vector; CausalWorkbench neutral white by default)
 - `node_strokewidth = 1.0`: Node outline width
 - `node_strokecolor = :black`: Node outline colour
 - `node_marker = :circle`: Node marker shape

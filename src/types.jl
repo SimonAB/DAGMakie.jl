@@ -263,13 +263,13 @@ Return the default colour for a given node type.
 """
 function default_node_color(type::NodeType)
     return if type == Observed
-        DEFAULT_NODE_COLOR
+        COLOR_NEUTRAL_FILL
     elseif type == Latent
         :gray
     elseif type == Treatment
-        DEFAULT_NODE_COLOR
+        COLOR_EXPOSURE_FILL
     elseif type == Outcome
-        DEFAULT_NODE_COLOR
+        COLOR_OUTCOME_FILL
     elseif type == Instrument
         NODE_COLOR_CONFOUNDER
     elseif type == Confounder
@@ -283,7 +283,7 @@ function default_node_color(type::NodeType)
     elseif type == SwigFixed
         NODE_COLOR_SWIG_FIXED
     else
-        DEFAULT_NODE_COLOR
+        COLOR_NEUTRAL_FILL
     end
 end
 
@@ -333,8 +333,12 @@ Return the default outline colour for a given node type.
 function default_node_strokecolor(type::NodeType)
     return if type == Latent
         :gray
+    elseif type == Treatment
+        COLOR_EXPOSURE_STROKE
     elseif type == Outcome
-        :darkgray
+        COLOR_OUTCOME_STROKE
+    elseif type == Observed || type == SwigFixed
+        COLOR_NEUTRAL_STROKE
     else
         :black
     end
@@ -346,8 +350,9 @@ end
 Return the default in-node label colour for a given node type.
 """
 function default_node_label_color(type::NodeType)
-    return if type == SwigFixed || type == Latent
-        :black
+    return if type == Treatment || type == Outcome || type == Observed ||
+            type == SwigFixed || type == Latent
+        COLOR_ROLE_LABEL
     else
         :white
     end

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.4.4 - 2026-12-05
+
+### Changed
+
+- Exposure / outcome / neutral node styling now matches CausalWorkbench muted
+  fills (`COLOR_EXPOSURE_FILL` `#d9e8f3`, `COLOR_OUTCOME_FILL` `#f5dfde`,
+  `COLOR_NEUTRAL_FILL` `#ffffff`) with matching strokes and dark in-node labels.
+  Dagitty smart-ancestor colours (`SMART_COLOR_*`) are unchanged.
+
 ## 0.4.3 - 2026-12-05
 
 ### Added

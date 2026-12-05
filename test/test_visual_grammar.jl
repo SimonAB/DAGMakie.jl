@@ -9,7 +9,7 @@
         @test default_node_color(EffectMeasure) == NODE_COLOR_EFFECT
         @test default_node_marker(EffectMeasure) == :rect
         @test default_node_color(SwigFixed) == NODE_COLOR_SWIG_FIXED
-        @test default_node_label_color(SwigFixed) == :black
+        @test default_node_label_color(SwigFixed) == COLOR_ROLE_LABEL
         @test default_node_strokewidth(Treatment) == TREATMENT_STROKEWIDTH
         @test default_node_strokewidth(Outcome) == OUTCOME_STROKEWIDTH
     end

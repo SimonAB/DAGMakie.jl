@@ -299,7 +299,8 @@ function dagplot_intervention!(
     n = nv(g)
     style_config = _resolve_style(style)
     base_node_color = something(node_color, style_config.node_color)
-    node_colors = _fill_attribute(base_node_color, n)
+    # `Any` so intervention colours (often Symbols) can overwrite hex/string bases.
+    node_colors = Vector{Any}(_fill_attribute(base_node_color, n))
     for node in intervention.nodes
         if node >= 1 && node <= n
             node_colors[node] = intervention_color

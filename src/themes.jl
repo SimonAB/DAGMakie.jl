@@ -61,8 +61,25 @@ end
 
 """Default node size in pixels (large enough for in-node labels)."""
 const DEFAULT_NODE_SIZE = 34
-"""Default node colour (steel-blue; white labels read clearly)."""
-const DEFAULT_NODE_COLOR = :steelblue
+
+# CausalWorkbench role palette (muted fills; shared with BIOL5429 Typst figures).
+"""Neutral / observed node fill (CausalWorkbench default)."""
+const COLOR_NEUTRAL_FILL = "#ffffff"
+"""Neutral / observed node stroke."""
+const COLOR_NEUTRAL_STROKE = "#485464"
+"""Exposure / treatment node fill (CausalWorkbench `.cw-node-exposure`)."""
+const COLOR_EXPOSURE_FILL = "#d9e8f3"
+"""Exposure / treatment node stroke."""
+const COLOR_EXPOSURE_STROKE = "#245a85"
+"""Outcome node fill (CausalWorkbench `.cw-node-outcome`)."""
+const COLOR_OUTCOME_FILL = "#f5dfde"
+"""Outcome node stroke."""
+const COLOR_OUTCOME_STROKE = "#96394c"
+"""In-node label colour on light CW role / neutral fills."""
+const COLOR_ROLE_LABEL = "#24303d"
+
+"""Default node colour for untyped / legacy calls (neutral white)."""
+const DEFAULT_NODE_COLOR = COLOR_NEUTRAL_FILL
 
 """Highlight colour for confounders / exogenous noise / instruments."""
 const NODE_COLOR_CONFOUNDER = :goldenrod
@@ -98,7 +115,7 @@ const UNDIRECTED_EDGE_COLOR = RGBf(0.35, 0.35, 0.38)
 const DEFAULT_NODE_STROKEWIDTH = 1.0
 
 """Default node stroke colour."""
-const DEFAULT_NODE_STROKECOLOR = :black
+const DEFAULT_NODE_STROKECOLOR = COLOR_NEUTRAL_STROKE
 
 """Default edge colour."""
 const DEFAULT_EDGE_COLOR = :black
@@ -115,8 +132,8 @@ const DEFAULT_ARROW_SHIFT = :end
 """Default label font size (compact outer labels)."""
 const DEFAULT_LABEL_FONTSIZE = 13
 
-"""Default label colour for in-node labels (white text inside nodes)."""
-const DEFAULT_LABEL_COLOR = :white
+"""Default label colour for in-node labels (dark on light CW / neutral fills)."""
+const DEFAULT_LABEL_COLOR = COLOR_ROLE_LABEL
 
 """Default label distance from node (pixels); 0 centres labels in nodes."""
 const DEFAULT_LABEL_DISTANCE = 0
