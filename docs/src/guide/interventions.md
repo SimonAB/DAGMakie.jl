@@ -7,6 +7,28 @@ CurrentModule = DAGMakie
 The [observational and intervention graphs tutorial](../tutorial-causal-diagrams.md)
 shows which arrows change when baseline parasite burden is set to a specified level.
 
+## Prefer shared `Do` with CausalDynamics
+
+When CausalDynamics is loaded, author structure with `@dag` or mechanisms with
+`@scm`, and use the shared token **`Do`** for both executable surgery and
+display:
+
+```julia
+using CausalDynamics, DAGMakie, CairoMakie
+
+scm = @scm begin
+    Z := u
+    X := Z + u
+    Y := 2X + u
+end
+
+scm_do = intervene(scm, Do(:X => 5.0))
+fig = dagfigure_do_comparison(scm, Do(:X))
+```
+
+Rule of thumb: **draw and identify with `@dag`; generate data and intervene with
+`@scm`.** See [Authoring](authoring.md).
+
 ## Read the graph under intervention
 
 A perfect intervention replaces the assignments of the intervened variables and
@@ -23,9 +45,8 @@ value used, and you need structural assignments to calculate outcomes under it.
 ## Boundary with CausalDynamics.jl
 
 DAGMakie uses `Intervention`, `CausalQuery` and `do_surgery` for **diagram
-rendering** on integer graphs. When CausalDynamics is loaded, prefer the shared
-token **`Do`** for both executable and display APIs:
-`intervene(scm, Do(:X => x))`, `dagfigure_do_comparison(scm, Do(:X))`.
+rendering** on integer graphs. Prefer **`Do`** whenever CausalDynamics is in the
+session (`intervene(scm, Do(:X => x))`, `dagfigure_do_comparison(scm, Do(:X))`).
 Integer `Intervention(i)` remains the low-level path for Graphs-only plots.
 
 For a graphical identification analysis, see [backdoor adjustment in CausalDynamics](https://simonab.github.io/CausalDynamics.jl/dev/tutorial-adjustment/#Identify-an-adjustment-set).
@@ -78,7 +99,7 @@ q = CausalQuery(2, 3; intervention = Intervention(2))
 @assert query_to_string(q, labels) == "P(Y | do(X))"
 
 # Integer vertex form (standalone DAGMakie). With CausalDynamics loaded,
-# prefer: dagplot_do_comparison(g, Do(:X); labels = labels)
+# prefer: dagfigure_do_comparison(scm, Do(:X))
 fig = dagplot_do_comparison(g, 2; labels = labels)
 fig
 ```

@@ -10,6 +10,13 @@ observational graph with the graph under intervention. To use the same graph to
 choose adjustment variables and estimate a survival contrast, see the
 [CausalDynamics adjustment tutorial](https://simonab.github.io/CausalDynamics.jl/dev/tutorial-adjustment/).
 
+!!! tip "Name-first authoring"
+    Prefer DAGMakie `@dag` for structure-only diagrams and CausalDynamics `@scm`
+    + `Do` when you also need mechanisms (`intervene`, `simulate_scm`). This
+    tutorial stays on integer Graphs so DAGMakie works standalone; see
+    [Interventions](guide/interventions.md) and [Authoring](guide/authoring.md)
+    for the shared `Do` path.
+
 ## Encode the study assumptions
 
 We represent age class by `W`, baseline burden by `A`, the subsequent immune
@@ -29,6 +36,7 @@ for (parent, child) in [(W, A), (W, M), (W, Y), (A, M), (A, Y), (M, Y), (A, C), 
 end
 nothing # hide
 ```
+
 
 The node labels follow vertex order. Read ``A \leftarrow W \rightarrow Y`` as a
 potential source of confounding. The mediated path ``A \rightarrow M \rightarrow Y``
