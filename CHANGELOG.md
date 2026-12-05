@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.4.2 - 2026-12-05
+
+### Added
+
+- Bidirected confounding arcs in `@dag`: Unicode `X ↔ Y`, or ASCII
+  `bidirected(X, Y)` (Julia cannot parse DAGitty `<->` as an operator).
+  Bidirected edges cannot carry a lag and must not be mixed into a directed
+  chain. `dagplot` / `dagfigure` already lift them onto `MixedGraph`.
+
 ## 0.4.1 - 2026-12-05
 
 ### Added

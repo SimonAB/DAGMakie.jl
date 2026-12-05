@@ -60,11 +60,43 @@
             "H(t+1.5) → S(t)" => "endpoint",
             "H(t) → H(t)" => "itself",
             "H(t)\nH(t)" => "Duplicate node",
+            "X ↔ X" => "itself",
+            "X ↔ Y ↔ Z" => "binary",
+            "A → B ↔ C" => "bidirected",
+            "X(t) ↔ Y(t)" => "time-indexed",
+            "bidirected(X(t), Y)" => "time-indexed",
         ]
             failure = rejected_dag(source)
             @test failure isa ArgumentError
             @test occursin(message, sprint(showerror, failure))
         end
+    end
+
+    @testset "Bidirected confounding arcs" begin
+        confounded = DAGMakie.@dag begin
+            X → Y
+            X ↔ Y
+            exposure = X
+            outcome = Y
+        end
+        @test confounded.semantics.graph_kind === :dag
+        @test length(confounded.semantics.edges) == 2
+        directed = only(e for e in confounded.semantics.edges if e.edge_type === Directed)
+        bidirected = only(e for e in confounded.semantics.edges if e.edge_type === Bidirected)
+        @test (directed.src.value, directed.dst.value, directed.lag) == ("X", "Y", nothing)
+        @test Set((bidirected.src.value, bidirected.dst.value)) == Set(["X", "Y"])
+        @test bidirected.lag === nothing
+        # Plotting path lifts bidirected edges onto MixedGraph.
+        graph, _ = DAGMakie._state_plot_inputs(confounded, (;))
+        @test graph isa MixedGraph
+        @test length(bidirected_edges(graph)) == 1
+
+        ascii = DAGMakie.@dag begin
+            treatment → outcome
+            bidirected(treatment, outcome)
+        end
+        @test count(e -> e.edge_type === Bidirected, ascii.semantics.edges) == 1
+        @test ne(derive_graph(ascii).graph) == 1
     end
 
     @testset "Time-indexed edges set lag and digraph kind" begin
