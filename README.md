@@ -63,10 +63,11 @@ inspect_model(model)
 ```
 
 Use **`@dag`** for structure-only diagrams (roles, identification plots,
-DAGitty / tldraw interchange). Use CausalDynamics **`@scm`** when you also need
-structural equations, simulation, or `do(·)` — then plot the same object with
-`dagfigure(scm)` / `dagfigure_do_comparison(scm, Do(:X))` (shared `Do` token).
-See [authoring and interchange](docs/src/guide/authoring.md).
+DAGitty / tldraw interchange), including rolled lags such as `H(t) → H(t+1)`.
+Use CausalDynamics **`@scm`** when you also need structural equations,
+simulation, or `do(·)` — then plot the same object with `dagfigure(scm)` /
+`dagfigure_do_comparison(scm, Do(:X))` (shared `Do` token). See
+[authoring and interchange](docs/src/guide/authoring.md).
 
 Structural path coefficients can be added separately:
 

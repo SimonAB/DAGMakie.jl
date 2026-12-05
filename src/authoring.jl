@@ -19,6 +19,14 @@ layout. The `latent` query role explicitly declares which nodes are latent
 for the query. [`RenameNode`](@ref) updates the ID and its references when the
 label yields a different ID. [`inspect_model`](@ref) reports the resulting state.
 
+Time-indexed endpoints write discrete-time structure in SSM form. `H(t) → S(t)`
+is a same-step edge (`lag = 0`); `H(t) → H(t+1)` and `S(t) → H(t+1)` are lag-1
+edges. Any positive lag upgrades `graph_kind` to `:digraph`. Offsets must use
+the literal index `t`, optionally plus or minus a non-negative integer literal
+(`t+1`, `t-1`). Bare names and time-indexed names must not be mixed on one
+arrow. Time indices set **edge lag only**; node `temporal_support` and related
+metadata remain explicit scientific declarations via commands.
+
 Prefer `@dag` for **structure-only** work (identification, roles, interchange,
 figures). For Pearl-style structural equations, simulation, and `do(·)`, use
 CausalDynamics `@scm` instead (see the authoring guide).
@@ -30,19 +38,29 @@ state = @dag begin
     exposure = grazing
     outcome = recruitment
 end
+
+feedback = @dag begin
+    R(t) → H(t) → S(t)
+    R(t) → S(t)
+    H(t) → H(t+1)
+    S(t) → S(t+1)
+    S(t) → H(t+1)
+    exposure = H
+    outcome = S
+end
 ```
 """
 macro dag(block)
     Meta.isexpr(block, :block) || throw(ArgumentError("@dag expects a begin … end block."))
     labels = String[]
     declared = Set{String}()
-    arrows = Tuple{String,String}[]
+    arrows = Tuple{String,String,Union{Nothing,Int}}[]
     roles = Dict{Symbol,Tuple}()
 
     for statement in block.args
         statement isa LineNumberNode && continue
-        if statement isa Union{Symbol,String}
-            label = _dag_authoring_label(statement)
+        if statement isa Union{Symbol,String} || _dag_authoring_is_timed_call(statement)
+            label = _dag_authoring_endpoint(statement).label
             label in declared && throw(ArgumentError("Duplicate node declaration $(repr(label))."))
             push!(declared, label)
             push!(labels, label)
@@ -53,11 +71,15 @@ macro dag(block)
                 throw(ArgumentError("Unknown @dag query role $(repr(role))."))
             haskey(roles, role) && throw(ArgumentError("Query role $role is already declared."))
             names = Meta.isexpr(value, (:tuple, :vect)) ? value.args : (value,)
-            roles[role] = Tuple(_dag_authoring_label(name) for name in names)
+            roles[role] = Tuple(_dag_authoring_endpoint(name).label for name in names)
         else
             chain = _dag_authoring_chain(statement)
-            append!(labels, chain)
-            append!(arrows, zip(chain, Iterators.drop(chain, 1)))
+            for endpoint in chain
+                push!(labels, endpoint.label)
+            end
+            for i in 1:(length(chain) - 1)
+                push!(arrows, _dag_authoring_edge(chain[i], chain[i + 1]))
+            end
         end
     end
 
@@ -74,6 +96,63 @@ function _dag_authoring_label(value)
     return _validate_label(String(value))
 end
 
+function _dag_authoring_is_time_expr(expr)
+    expr === :t && return true
+    return Meta.isexpr(expr, :call, 3) &&
+        expr.args[1] in (:+, :-) &&
+        expr.args[2] === :t &&
+        expr.args[3] isa Integer
+end
+
+_dag_authoring_is_timed_call(expr) =
+    Meta.isexpr(expr, :call, 2) && expr.args[1] isa Symbol &&
+    _dag_authoring_is_time_expr(expr.args[2])
+
+function _dag_authoring_time_offset(expr)
+    expr === :t && return 0
+    if Meta.isexpr(expr, :call, 3) && expr.args[2] === :t && expr.args[3] isa Integer
+        op = expr.args[1]
+        step = Int(expr.args[3])
+        step >= 0 || throw(ArgumentError(
+            "A @dag time offset must use a non-negative integer literal, got $(repr(expr)).",
+        ))
+        op === :+ && return step
+        op === :- && return -step
+    end
+    throw(ArgumentError(
+        "A @dag time index must be `t`, `t+k`, or `t-k` with integer literal k, got $(repr(expr)).",
+    ))
+end
+
+"""Parse a bare name, string, or timed call `Name(t±k)` into label and offset."""
+function _dag_authoring_endpoint(expr)
+    if expr isa Union{Symbol,String}
+        return (; label=_dag_authoring_label(expr), offset=nothing)
+    end
+    if _dag_authoring_is_timed_call(expr)
+        name, time = expr.args
+        return (; label=_dag_authoring_label(name), offset=_dag_authoring_time_offset(time))
+    end
+    throw(ArgumentError(
+        "A @dag endpoint must be a bare name, literal string, or timed form such as `H(t)` / `H(t+1)` (invalid endpoint).",
+    ))
+end
+
+function _dag_authoring_edge(source, target)
+    timed = source.offset !== nothing || target.offset !== nothing
+    if !timed
+        return (source.label, target.label, nothing)
+    end
+    source.offset !== nothing && target.offset !== nothing || throw(ArgumentError(
+        "Time-indexed @dag arrows cannot mix bare names with timed endpoints.",
+    ))
+    lag = target.offset - source.offset
+    lag >= 0 || throw(ArgumentError(
+        "A @dag time-indexed arrow must not run backwards in time (got lag $lag).",
+    ))
+    return (source.label, target.label, lag)
+end
+
 function _dag_authoring_arrow(expr)
     if Meta.isexpr(expr, :call, 3) && expr.args[1] === :→
         return (expr.args[2], expr.args[3])
@@ -88,28 +167,31 @@ function _dag_authoring_arrow(expr)
 end
 
 function _dag_authoring_chain(statement)
-    labels = String[]
+    endpoints = NamedTuple{(:label, :offset),Tuple{String,Union{Nothing,Int}}}[]
     arrow = _dag_authoring_arrow(statement)
     while arrow !== nothing
         source, target = arrow
-        source isa Union{Symbol,String} || break
-        push!(labels, _dag_authoring_label(source))
-        if target isa Union{Symbol,String}
-            push!(labels, _dag_authoring_label(target))
-            return labels
+        push!(endpoints, _dag_authoring_endpoint(source))
+        next = _dag_authoring_arrow(target)
+        if next === nothing
+            push!(endpoints, _dag_authoring_endpoint(target))
+            return endpoints
         end
-        arrow = _dag_authoring_arrow(target)
+        arrow = next
     end
-    throw(ArgumentError("Expected a node name, an arrow chain of literal node names, or a query role."))
+    throw(ArgumentError(
+        "Expected a node name, timed endpoint such as H(t), an arrow chain of literal node names, or a query role.",
+    ))
 end
 
 function _authored_dag(labels, arrows, query_roles)
-    state = DAGState()
+    needs_digraph = any(((_, _, lag),) -> something(lag, 0) > 0, arrows)
+    state = DAGState(; graph_kind=needs_digraph ? :digraph : :dag)
     for label in labels
         apply_command!(state, AddNode(NodeID(label), label))
     end
-    for (source, target) in arrows
-        apply_command!(state, AddEdge(NodeID(source), NodeID(target)))
+    for (source, target, lag) in arrows
+        apply_command!(state, AddEdge(NodeID(source), NodeID(target); lag=lag))
     end
     roles = map(names -> NodeID[NodeID(name) for name in names], query_roles)
     apply_command!(state, SetQuery(DAGQuery(; roles...)))
@@ -172,6 +254,7 @@ function inspect_model(state::DAGState)
         authoring_defaults=(;
             graph_kind=:dag, node_id=:label, node_type=Observed, edge_type=Directed,
             lag=nothing, layout=:automatic, estimand=:total,
+            time_index=:optional,
         ),
     )
 end

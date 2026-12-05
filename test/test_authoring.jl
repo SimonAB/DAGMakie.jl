@@ -50,16 +50,62 @@
             "a → b\nexposure = a\nexposure = b" => "already declared",
             "a → b\nconditioning = [a, a]" => "unique",
             "a → b\noutcome = missing_name" => "Unknown node ID",
-            "a → error(\"this must never run\")" => "arrow",
-            "a → @eval error(\"this must never run\")" => "arrow",
+            "a → error(\"this must never run\")" => "endpoint",
+            "a → @eval error(\"this must never run\")" => "endpoint",
             "a -> begin b; c end" => "arrow",
             "a → b\noutcome = string(b)" => "literal",
             "a → b\nmisspelt_role = b" => "query role",
+            "H(t+1) → H(t)" => "backwards",
+            "H → S(t)" => "mix",
+            "H(t+1.5) → S(t)" => "endpoint",
+            "H(t) → H(t)" => "itself",
+            "H(t)\nH(t)" => "Duplicate node",
         ]
             failure = rejected_dag(source)
             @test failure isa ArgumentError
             @test occursin(message, sprint(showerror, failure))
         end
+    end
+
+    @testset "Time-indexed edges set lag and digraph kind" begin
+        feedback = DAGMakie.@dag begin
+            R(t) → H(t) → S(t)
+            R(t) → S(t)
+            H(t) → H(t+1)
+            S(t) → S(t+1)
+            S(t) → H(t+1)
+            exposure = H
+            outcome = S
+        end
+        @test feedback.semantics.graph_kind === :digraph
+        @test feedback.semantics.order == NodeID.(["R", "H", "S"])
+        lags = Set((e.src.value, e.dst.value, e.lag) for e in feedback.semantics.edges)
+        @test lags == Set([
+            ("R", "H", 0),
+            ("H", "S", 0),
+            ("R", "S", 0),
+            ("H", "H", 1),
+            ("S", "S", 1),
+            ("S", "H", 1),
+        ])
+        @test feedback.query.exposure == [NodeID("H")]
+        @test feedback.query.outcome == [NodeID("S")]
+
+        ascii_timed = DAGMakie.@dag begin
+            H(t) -> S(t+1)
+            exposure = H(t)
+            outcome = S(t)
+        end
+        @test ascii_timed.semantics.graph_kind === :digraph
+        @test only(ascii_timed.semantics.edges).lag == 1
+        @test ascii_timed.query.exposure == [NodeID("H")]
+        @test ascii_timed.query.outcome == [NodeID("S")]
+
+        contemporaneous = DAGMakie.@dag begin
+            R(t) → H(t) → S(t)
+        end
+        @test contemporaneous.semantics.graph_kind === :dag
+        @test all(e -> e.lag == 0, contemporaneous.semantics.edges)
     end
 end
 

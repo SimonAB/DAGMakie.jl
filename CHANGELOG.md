@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.4.1 - 2026-12-05
+
+### Added
+
+- Time-indexed `@dag` endpoints in SSM form (`H(t) → S(t)`, `H(t) → H(t+1)`):
+  same-step edges store `lag = 0`, positive lags upgrade `graph_kind` to
+  `:digraph`. Node temporal metadata is still declared explicitly.
+
 ## 0.4.0 - 2026-12-05
 
 ### Added

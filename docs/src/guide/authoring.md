@@ -42,11 +42,30 @@ Bare names and literal strings name variables. Both `→` and `->` form chains;
 already introduced by an arrow or standalone declaration. A tuple or vector
 assigns several variables to a role. Repeated edges and cycles are rejected.
 
+Time-indexed endpoints write discrete-time structure in SSM form without
+inferring node support from the labels:
+
+```julia
+feedback = @dag begin
+    R(t) → H(t) → S(t)
+    R(t) → S(t)
+    H(t) → H(t+1)
+    S(t) → S(t+1)
+    S(t) → H(t+1)
+    exposure = H
+    outcome = S
+end
+```
+
+`H(t) → S(t)` stores `lag = 0`; `S(t) → H(t+1)` stores `lag = 1` and upgrades
+`graph_kind` to `:digraph`. Use `t`, `t+k`, or `t-k` with an integer literal
+`k`. Node `temporal_support`, `value_representation` and `referent_id` remain
+explicit scientific declarations via [`SetNodeMetadata`](@ref) (or `AddNode`
+metadata). Mechanisms still belong in CausalDynamics `@scm`.
+
 The same state can be passed directly to `dag_studio(model)` after loading
 Bonito. Loading CausalWorkbench adds its workbench panels to that entry point;
 see the [CausalWorkbench guide](https://simonab.github.io/CausalWorkbench.jl/guide/).
-Temporal support and mechanisms still require explicit declarations before
-they can express the intended dynamical system.
 
 ### Inspecting the model
 

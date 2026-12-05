@@ -40,8 +40,10 @@ The declaration creates an editable `DAGState`; node identifiers and Julia
 types are handled internally. `inspect_model(model)` exposes its current
 structure and assumptions. Standard `Graphs.jl` objects remain accepted.
 
-Use `@dag` for structure-only diagrams. For executable structural equations,
-prefer CausalDynamics `@scm` (then plot with `dagfigure`). See
+Use `@dag` for structure-only diagrams. Time-indexed endpoints write discrete-time
+lags in SSM form (`H(t) → S(t)`, `H(t) → H(t+1)`); node `temporal_support` stays
+an explicit declaration. For executable structural equations, prefer
+CausalDynamics `@scm` (then plot with `dagfigure`). See
 [Authoring & interchange](guide/authoring.md#when-to-use-dag-versus-causaldynamics-scm).
 
 ## Edge labels (structural parameters)
