@@ -15,10 +15,17 @@ upstream packages.
 
 | Task | Typical question | Package |
 |------|------------------|---------|
-| **Draw assumptions** | How do I communicate my causal assumptions clearly to colleagues and reviewers? | **DAGMakie.jl** (this package) |
-| **Identify & simulate** | Which covariates must I adjust for (or exclude)? | [CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/) |
+| **Draw assumptions** | How do I communicate my causal assumptions clearly to colleagues and reviewers? | **DAGMakie.jl** (this package) — author with [`@dag`](@ref) |
+| **Identify & simulate** | Which covariates must I adjust for (or exclude)? How does the system respond under `do(·)`? | [CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/) — identify on graphs; simulate with [`@scm`](https://simonab.github.io/CausalDynamics.jl/dev/api/scm/) |
 | **Estimate effects** | What is the causal effect of shifting an exposure or treatment? | [CausalTargeted.jl](https://simonab.github.io/CausalTargeted.jl/dev/) |
 | **Decompose pathways** | How much of an effect acts directly versus through an intermediate mechanism? | [CausalMediation.jl](https://simonab.github.io/CausalMediation.jl/dev/) |
+
+Authoring split: **`@dag`** = structure only (this package); **`@scm`** =
+structure + mechanisms (CausalDynamics). Executable and display interventions
+share CausalDynamics **`Do`** (`intervene(scm, Do(:X => x))`,
+`dagfigure_do_comparison(scm, Do(:X))`). Details:
+[Authoring & interchange](guide/authoring.md#when-to-use-dag-versus-causaldynamics-scm) ·
+[CDCS design principles](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/DESIGN_PRINCIPLES.md).
 
 ## Reading a causal diagram
 

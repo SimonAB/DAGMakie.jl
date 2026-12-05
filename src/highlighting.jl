@@ -335,13 +335,146 @@ function dagplot_backdoor(
 end
 
 """
-    dagplot_dsep(g, x, y, z; separated, kwargs...)
+    _tex_escape_math_name(name) -> String
+
+Escape TeX-special characters in a node name for MathTeXEngine titles.
+"""
+function _tex_escape_math_name(name::AbstractString)
+    return replace(String(name), r"([\\{}_^#%&\$])" => s"\\\1")
+end
+
+"""
+    _dsep_node_math_name(labels, idx; fallback) -> String
+
+Resolve a display name for d-separation titles. Prefer `labels[idx]` when
+present; otherwise use `fallback`.
+"""
+function _dsep_node_math_name(labels, idx::Integer; fallback::AbstractString)
+    if labels === nothing
+        return String(fallback)
+    end
+    i = Int(idx)
+    if i < 1 || i > length(labels)
+        return String(fallback)
+    end
+    return _tex_escape_math_name(string(labels[i]))
+end
+
+"""
+    _dsep_conditioning_math(labels, z) -> String
+
+Format the conditioning set for a MathTeX title (`\\emptyset` when empty).
+"""
+function _dsep_conditioning_math(labels, z::Set{<:Integer})
+    if isempty(z)
+        return "\\emptyset"
+    end
+    names = String[]
+    for (k, idx) in enumerate(sort!(collect(z)))
+        push!(names, _dsep_node_math_name(labels, idx; fallback = "Z_{$k}"))
+    end
+    return join(names, ", ")
+end
+
+"""
+    dsep_axis_subtitle(separated) -> String
+
+Plain-language gloss for the axis subtitle (`\"d-separated\"` /
+`\"d-connected\"`). Empty when `separated` is unknown.
+"""
+function dsep_axis_subtitle(separated::Union{Nothing, Bool})
+    if separated === nothing
+        return ""
+    elseif separated
+        return "d-separated"
+    else
+        return "d-connected"
+    end
+end
+
+"""
+    dsep_axis_title(separated, x, y, z; labels=nothing, latex=true)
+
+Build the d-separation **maths** axis title (no gloss). With `latex=true`
+(default), returns a Makie `LaTeXString` using ``\\perp`` / a slash-``\\perp``
+and ``\\mid``. The teaching gloss belongs in [`dsep_axis_subtitle`](@ref)
+so MathTeXEngine does not typeset hyphens as spaced minus signs.
+"""
+function dsep_axis_title(
+    separated::Union{Nothing, Bool},
+    x::Integer,
+    y::Integer,
+    z::Set{<:Integer};
+    labels = nothing,
+    latex::Bool = true,
+)
+    xl = _dsep_node_math_name(labels, x; fallback = "X")
+    yl = _dsep_node_math_name(labels, y; fallback = "Y")
+    zl = if labels === nothing && length(z) == 1
+        "Z"
+    else
+        _dsep_conditioning_math(labels, z)
+    end
+
+    if latex
+        body = if separated === nothing
+            "$xl, $yl \\mid $zl"
+        elseif separated
+            "$xl \\perp $yl \\mid $zl"
+        else
+            # MathTeXEngine has no \\indep / reliable \\not\\perp overlay.
+            "\\neg($xl \\perp $yl \\mid $zl)"
+        end
+        return Makie.latexstring(body)
+    end
+
+    zl_plain = zl == "\\emptyset" ? "∅" : replace(zl, "_{" => "", "}" => "")
+    if separated === nothing
+        return "$xl, $yl | $zl_plain"
+    elseif separated
+        return "$xl ⊥ $yl | $zl_plain"
+    else
+        return "¬($xl ⊥ $yl | $zl_plain)"
+    end
+end
+
+"""
+    apply_dsep_axis_labels!(ax, separated, x, y, z; labels, latex, title, subtitle)
+
+Set `ax.title` (maths) and `ax.subtitle` (plain gloss). Pass `title` /
+`subtitle` to override either part; `subtitle === nothing` keeps the default
+gloss, while `subtitle = \"\"` clears it.
+"""
+function apply_dsep_axis_labels!(
+    ax,
+    separated::Union{Nothing, Bool},
+    x::Integer,
+    y::Integer,
+    z::Set{<:Integer};
+    labels = nothing,
+    latex::Bool = true,
+    title = nothing,
+    subtitle = nothing,
+)
+    ax.title = title === nothing ?
+        dsep_axis_title(separated, x, y, z; labels = labels, latex = latex) :
+        title
+    ax.subtitle = subtitle === nothing ? dsep_axis_subtitle(separated) : subtitle
+    return ax
+end
+
+"""
+    dagplot_dsep(g, x, y, z; separated, title, subtitle, latex_title, kwargs...)
 
 Plot a DAG with X, Y, and conditioning set Z highlighted.
 
-Pass `separated::Bool` for the axis title (from CausalInference.jl `dsep` or
+Pass `separated::Bool` for the axis labels (from CausalInference.jl `dsep` or
 CausalDynamics.jl `d_separated`). With `using CausalInference`, `separated`
 defaults via the package extension when omitted.
+
+Defaults: Makie MathTeX title (``X \\perp Y \\mid Z``) plus a plain subtitle
+(`d-separated` / `d-connected`). Override with `title=` / `subtitle=`, or set
+`latex_title=false` for Unicode maths. Node names come from `labels` when given.
 """
 function dagplot_dsep(
     g::AbstractGraph,
@@ -352,6 +485,10 @@ function dagplot_dsep(
     x_color = :seagreen,
     y_color = :goldenrod,
     z_color = :indianred,
+    title = nothing,
+    subtitle = nothing,
+    latex_title::Bool = true,
+    labels = nothing,
     kwargs...
 )
     if separated === nothing
@@ -372,13 +509,16 @@ function dagplot_dsep(
         labels = String[],
     )
 
-    fig, ax, p = dagplot_highlighted(g, highlight; kwargs...)
+    plot_kwargs = labels === nothing ? kwargs : (; labels, kwargs...)
+    fig, ax, p = dagplot_highlighted(g, highlight; plot_kwargs...)
 
-    if separated === nothing
-        ax.title = "X, Y | Z"
-    else
-        ax.title = separated ? "X ⊥ Y | Z (d-separated)" : "X ↛⊥ Y | Z (d-connected)"
-    end
+    apply_dsep_axis_labels!(
+        ax, separated, x, y, z;
+        labels = labels,
+        latex = latex_title,
+        title = title,
+        subtitle = subtitle,
+    )
 
     return fig, ax, p
 end

@@ -59,8 +59,8 @@ time-indexed grids cover CPDAG output and unrolled temporal DAGs
 ([Skeletons & Time](guide/skeletons_and_time.md)). Themes
 (`default`, `minimal`, `bold`, `presentation`) control stroke weight and
 spacing. Node labels prefer `labels=`; default `label_position = :outer` (compact
-markers, external auto-aligned text). Use `:inner` with `fit_node_size_to_labels=true`
-for in-node white labels. Optional `color_by` role colouring; on time-indexed plots,
+markers, external auto-aligned text). Use `:inner` for in-node white labels with
+fitted markers. Optional `color_by` role colouring; on time-indexed plots,
 roles propagate across variable rows (see [Skeletons & Time](guide/skeletons_and_time.md)).
 Convenience constructors cover chain,
 fork, collider, confounding, and mediation patterns. Edge labels (`elabels`,

@@ -33,13 +33,16 @@ fig
 - `p`: the `GraphPlot` (node positions and plot attributes)
 
 By default, labels sit **outside** compact nodes (`label_position = :outer`). Pass
-`label_position = :inner` with `fit_node_size_to_labels = true` for in-node white text
+`label_position = :inner` for in-node white text with fitted markers
 (see [Basic Plotting](guide/basic.md)).
 
 The declaration creates an editable `DAGState`; node identifiers and Julia
 types are handled internally. `inspect_model(model)` exposes its current
 structure and assumptions. Standard `Graphs.jl` objects remain accepted.
-See [Authoring & interchange](guide/authoring.md) for DAGitty and tldraw exchange.
+
+Use `@dag` for structure-only diagrams. For executable structural equations,
+prefer CausalDynamics `@scm` (then plot with `dagfigure`). See
+[Authoring & interchange](guide/authoring.md#when-to-use-dag-versus-causaldynamics-scm).
 
 ## Edge labels (structural parameters)
 

@@ -19,7 +19,10 @@ using CausalInference
 
         fig, ax, p = dagplot_dsep(g_chain, 1, 3, Set([2]); labels = chain_labels)
         @test fig isa Figure
-        @test occursin("d-separated", String(ax.title[]))
+        title = String(ax.title[])
+        @test occursin(raw"\perp", title) || occursin("perp", title)
+        @test !occursin("d-separated", title)
+        @test String(ax.subtitle[]) == "d-separated"
     end
 
     @testset "min_backdoor_adjustment and dagplot_adjustment" begin

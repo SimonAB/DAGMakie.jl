@@ -87,7 +87,9 @@ if cd_available
                     nlabels = ["X", "Z", "Y"]
                 )
                 @test fig isa Makie.Figure
-                @test contains(ax.title[], "d-separated")
+                @test contains(String(ax.title[]), "perp")
+                @test !contains(String(ax.title[]), "d-separated")
+                @test String(ax.subtitle[]) == "d-separated"
             end
             
             @testset "Backdoor plotting" begin

@@ -62,10 +62,11 @@ fig, ax, p = dagplot(model)
 inspect_model(model)
 ```
 
-The development interface handles identifiers and software types internally.
-Scientific assumptions, including latent status and temporal support, remain
-explicit. See [authoring and interchange](docs/src/guide/authoring.md) for
-DAGitty and editable tldraw record exchange.
+Use **`@dag`** for structure-only diagrams (roles, identification plots,
+DAGitty / tldraw interchange). Use CausalDynamics **`@scm`** when you also need
+structural equations, simulation, or `do(·)` — then plot the same object with
+`dagfigure(scm)` / `dagfigure_do_comparison(scm, Do(:X))` (shared `Do` token).
+See [authoring and interchange](docs/src/guide/authoring.md).
 
 Structural path coefficients can be added separately:
 
@@ -95,10 +96,9 @@ fig, ax, p = dagplot_mediation(["Treatment", "Mediator", "Outcome"])
 ## Capabilities
 
 - Compact steel-blue nodes with **external** auto-aligned labels by default
-  (`label_position = :outer`; `label_position = :inner` + `fit_node_size_to_labels=true`
-  for in-node white text)
-- Marker size follows label width when `label_position=:inner` and
-  `fit_node_size_to_labels = true` (default is `false` with outer labels)
+  (`label_position = :outer`; `:inner` uses white in-node text)
+- Marker size follows label width when `label_position=:inner`
+  (`fit_node_size_to_labels = true` by default; skipped for outer labels)
 - Prefer `labels=` for node text (`nlabels=` remains a GraphMakie-compatible alias)
 - Edge labels via GraphMakie `elabels` and [`structural_edge_labels`](https://simonab.github.io/DAGMakie.jl/dev/api/plotting/) (numeric $B$ or LaTeX path coefficients)
 - Optional signed edge terminals: negative declared `edge_weights` values render as inhibitory `-|` bars

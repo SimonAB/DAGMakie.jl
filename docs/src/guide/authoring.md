@@ -7,6 +7,17 @@ CurrentModule = DAGMakie
 A graph declaration names variables and their directed relationships. DAGMakie
 constructs the editable [`DAGState`](@ref), identifiers and software types.
 
+### When to use `@dag` versus CausalDynamics `@scm`
+
+| Need | Prefer | Why |
+|------|--------|-----|
+| Structure only: arrows, roles (`exposure`, `outcome`, …), identification plots, DAGitty / tldraw interchange | **`@dag`** (this package) | Builds an editable [`DAGState`](@ref). No structural equations. |
+| Structure **and** mechanisms: simulate, intervene with `do(·)`, counterfactuals | **[`@scm`](https://simonab.github.io/CausalDynamics.jl/dev/api/scm/)** in CausalDynamics | Builds a named [`GraphSCM`](https://simonab.github.io/CausalDynamics.jl/dev/api/scm/) from `Name := …` assignments. |
+| Quarto / notebook figure as the last chunk expression | [`dagfigure`](@ref) / `dagfigure_dsep` / `dagfigure_backdoor` / `dagfigure_do_comparison` | Returns only the Makie `Figure`. |
+| Named identification on an authored state | `backdoor_adjustment_set(state)`, `d_separated(state, :X, :Y, :Z)` (with CausalDynamics loaded) | Uses labels / query roles; no integer indices. |
+
+Rule of thumb: **draw and identify with `@dag`; generate data and intervene with `@scm`.** Prefer name-first helpers (`d_separated(scm, :X, :Y)`, `intervene(scm, Do(:H => 2.0))`, `dagfigure_do_comparison(scm, Do(:H))`) over extracting `.graph` and node indices.
+
 ```@example authoring
 using DAGMakie
 

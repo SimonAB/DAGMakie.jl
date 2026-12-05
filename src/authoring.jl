@@ -19,6 +19,10 @@ layout. The `latent` query role explicitly declares which nodes are latent
 for the query. [`RenameNode`](@ref) updates the ID and its references when the
 label yields a different ID. [`inspect_model`](@ref) reports the resulting state.
 
+Prefer `@dag` for **structure-only** work (identification, roles, interchange,
+figures). For Pearl-style structural equations, simulation, and `do(·)`, use
+CausalDynamics `@scm` instead (see the authoring guide).
+
 ```julia
 state = @dag begin
     habitat → grazing → recruitment

@@ -22,7 +22,12 @@ value used, and you need structural assignments to calculate outcomes under it.
 
 ## Boundary with CausalDynamics.jl
 
-DAGMakie uses `Intervention`, `CausalQuery` and `do_surgery` for diagram rendering.
+DAGMakie uses `Intervention`, `CausalQuery` and `do_surgery` for **diagram
+rendering** on integer graphs. When CausalDynamics is loaded, prefer the shared
+token **`Do`** for both executable and display APIs:
+`intervene(scm, Do(:X => x))`, `dagfigure_do_comparison(scm, Do(:X))`.
+Integer `Intervention(i)` remains the low-level path for Graphs-only plots.
+
 For a graphical identification analysis, see [backdoor adjustment in CausalDynamics](https://simonab.github.io/CausalDynamics.jl/dev/tutorial-adjustment/#Identify-an-adjustment-set).
 For executable interventions, see the [CausalDynamics structural model API](https://simonab.github.io/CausalDynamics.jl/dev/api/scm/)
 or the [CausalWorkbench intervention tutorial](https://simonab.github.io/CausalWorkbench.jl/dev/tutorial-temporal/).
@@ -72,6 +77,7 @@ g, labels = confounding_graph(["Z", "X", "Y"])
 q = CausalQuery(2, 3; intervention = Intervention(2))
 @assert query_to_string(q, labels) == "P(Y | do(X))"
 
-fig = dagplot_do_comparison(g, 2; labels = labels)
+fig = dagplot_do_comparison(g, Do(:X); labels = labels)  # CausalDynamics.Do
+# integer form still works: dagplot_do_comparison(g, 2; labels = labels)
 fig
 ```

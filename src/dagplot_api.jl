@@ -80,6 +80,48 @@ function dagplot(g::Graphs.AbstractGraph;
 end
 
 """
+    dagfigure(args...; kwargs...)
+
+Like [`dagplot`](@ref), but returns only the `Figure`. Use this as the last
+expression in a Quarto or notebook chunk when you do not need the axis or plot
+objects.
+
+```julia
+dagfigure(g; labels = ["X", "Y", "Z"])
+```
+"""
+function dagfigure(args...; kwargs...)
+    return first(dagplot(args...; kwargs...))
+end
+
+"""
+    dagfigure_dsep(args...; kwargs...)
+
+Like [`dagplot_dsep`](@ref), but returns only the `Figure` (Quarto-friendly).
+"""
+function dagfigure_dsep(args...; kwargs...)
+    return first(dagplot_dsep(args...; kwargs...))
+end
+
+"""
+    dagfigure_backdoor(args...; kwargs...)
+
+Like [`dagplot_backdoor`](@ref), but returns only the `Figure` (Quarto-friendly).
+"""
+function dagfigure_backdoor(args...; kwargs...)
+    return first(dagplot_backdoor(args...; kwargs...))
+end
+
+"""
+    dagfigure_do_comparison(args...; kwargs...)
+
+Alias for [`dagplot_do_comparison`](@ref) (already returns a `Figure`).
+"""
+function dagfigure_do_comparison(args...; kwargs...)
+    return dagplot_do_comparison(args...; kwargs...)
+end
+
+"""
     dagplot!(ax, g; kwargs...)
 
 Plot a DAG into an existing axis with clean, publication-ready styling.
@@ -144,17 +186,18 @@ limits to prevent clipping of nodes and labels.
   of the node. See the Label Alignment guide.
 - `label_position = :outer`: `:outer` (default) places labels outside in the largest
   angular gap (compact [`OUTER_LABEL_NODE_SIZE`](@ref) markers, dark text); `:inner`
-  centres labels in the node fill (white text; pass `fit_node_size_to_labels=true`
-  for oval markers on long names). When `label_position` is omitted, legacy
-  `auto_align_labels::Bool` is accepted (`true` for `:outer`, `false` for `:inner`);
-  conflicting combinations throw an `ArgumentError`.
+  centres labels in the node fill (white text; with default
+  `fit_node_size_to_labels=true`, longer names become oval markers). When
+  `label_position` is omitted, legacy `auto_align_labels::Bool` is accepted
+  (`true` for `:outer`, `false` for `:inner`); conflicting combinations throw an
+  `ArgumentError`.
 - `label_obstacle_graph = nothing`: Optional graph used only for outer-label
   angle gaps (defaults to the plotted graph). Intervention plots pass the
   factual DAG so grey removed parent edges still count as obstacles.
-- `fit_node_size_to_labels = false`: When true and `label_position=:inner`, size
+- `fit_node_size_to_labels = true`: When true and `label_position=:inner`, size
   in-node markers from each label (short labels stay round; wider labels become
-  ovals). Skipped for outer labels or an explicit `node_size`. Pass `true` with
-  `label_position=:inner` for fitted in-node markers.
+  ovals). Skipped for outer labels or an explicit `node_size`. Pass `false` to
+  keep a fixed `node_size`.
 - `nlabels_distance = 0`: Label distance from node in pixels along
   `nlabels_align` (0 centres labels in nodes; with `(:center, :center)` the
   offset is zero regardless of distance—use a non-centred align or
@@ -249,7 +292,7 @@ function dagplot!(ax, g::Graphs.AbstractGraph;
     nlabels_align = DEFAULT_LABEL_ALIGN,
     label_position::Union{Nothing, Symbol} = nothing,
     label_obstacle_graph = nothing,
-    fit_node_size_to_labels = false,
+    fit_node_size_to_labels = true,
     nlabels_distance = nothing,
     nlabels_fontsize = nothing,
     nlabels_color = nothing,

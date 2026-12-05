@@ -42,7 +42,7 @@ function _dagplot_core!(ax, g::Graphs.AbstractGraph;
     auto_align_labels = false,
     label_obstacle_graph = nothing,
     auto_align_graph = nothing,
-    fit_node_size_to_labels = false,
+    fit_node_size_to_labels = true,
     nlabels_distance = nothing,
     nlabels_fontsize = nothing,
     nlabels_color = nothing,
@@ -360,7 +360,7 @@ end
 function _merge_spec_plot_kwargs(spec::DAGSpec, kwargs)
     merged = _merge_default_kwargs(kwargs, _spec_defaults(spec, kwargs))
     # Sizes already fitted in `_spec_defaults` when requested; avoid a second pass.
-    if get(kwargs, :fit_node_size_to_labels, false) !== false
+    if get(kwargs, :fit_node_size_to_labels, true) !== false
         merged = (; merged..., fit_node_size_to_labels = false)
     end
     return merged

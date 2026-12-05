@@ -101,10 +101,16 @@ function dagplot_dsep_cd(
     )
     
     fig, ax, p = DAGMakie.dagplot_highlighted(g, highlight; kwargs...)
-    
-    status_text = separated ? "X ⊥ Y | Z (d-separated)" : "X ↛⊥ Y | Z (d-connected)"
-    ax.title = status_text
-    
+
+    labels = get(kwargs, :labels, nothing)
+    DAGMakie.apply_dsep_axis_labels!(
+        ax, separated, x, y, Set{Int}(z_vec);
+        labels = labels,
+        latex = get(kwargs, :latex_title, true),
+        title = get(kwargs, :title, nothing),
+        subtitle = get(kwargs, :subtitle, nothing),
+    )
+
     return fig, ax, p
 end
 

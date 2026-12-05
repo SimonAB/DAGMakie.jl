@@ -67,6 +67,9 @@ of incoming arrows, see the [intervention guide](../guide/interventions.md).
 The overlay represents removed edges for comparison and leaves the underlying
 post-intervention edge set unchanged. For a quantitative intervention query,
 use a graph and model in [CausalDynamics](https://simonab.github.io/CausalDynamics.jl/dev/api/scm/).
+With CausalDynamics loaded, prefer the shared token
+`dagfigure_do_comparison(scm, Do(:X))` (or `Do(:X => x)` for a labelled panel);
+integer `Intervention` / `dagplot_do_comparison(g, i)` remain the low-level path.
 
 ```@docs
 Intervention

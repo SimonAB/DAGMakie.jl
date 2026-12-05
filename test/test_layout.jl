@@ -53,7 +53,6 @@ using Makie: Point2f
         fig, ax, p = dagplot(g;
             nlabels = labels,
             label_position = :inner,
-            fit_node_size_to_labels = true,
         )
         @test fig isa Figure
         @test p[:node_marker][][1] === FIT_NODE_MARKER

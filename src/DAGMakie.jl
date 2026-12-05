@@ -93,7 +93,8 @@ include("visual_grammar.jl")
 # =============================================================================
 
 # Main plotting functions
-export dagplot, dagplot!
+export dagplot, dagplot!, dagfigure
+export dagfigure_dsep, dagfigure_backdoor, dagfigure_do_comparison
 
 # Editable graph state
 export from_dagitty, to_dagitty, to_julia_code, from_julia_code
@@ -191,6 +192,7 @@ export highlight_from_path, highlight_from_paths
 export highlight_adjustment_set, highlight_backdoor_paths
 export dagplot_highlighted, dagplot_highlighted!
 export dagplot_backdoor, dagplot_dsep, dagplot_causal_paths, dagplot_adjustment
+export dsep_axis_title, dsep_axis_subtitle, apply_dsep_axis_labels!
 
 # Interventions (graph surgery + drawing)
 export Intervention, CausalQuery

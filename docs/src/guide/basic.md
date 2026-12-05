@@ -31,9 +31,9 @@ p = dagplot!(ax, g; kwargs...)
 By default, `label_position = :outer` draws compact steel-blue nodes
 ([`OUTER_LABEL_NODE_SIZE`](@ref)) with dark external labels
 ([`OUTER_LABEL_COLOR`](@ref)). For **in-node white labels**, pass
-`label_position = :inner` (with `node_size = 34` or
-`fit_node_size_to_labels = true`), and adjust `nlabels_color` when you choose
-light node fills:
+`label_position = :inner` (markers fit label width by default; pass
+`node_size = …` or `fit_node_size_to_labels = false` to override), and adjust
+`nlabels_color` when you choose light node fills:
 
 ```@example basic
 fig, ax, p = dagplot(g,
@@ -124,9 +124,9 @@ same direction (so `(:left, :center)` both left-anchors and nudges east).
 
 By default labels sit **outside** the node in the largest angular gap
 (`label_position = :outer`): compact markers ([`OUTER_LABEL_NODE_SIZE`](@ref)),
-dark text, and auto-aligned anchors. Pass `label_position = :inner` with
-`fit_node_size_to_labels = true` for in-node white labels whose marker size
-follows each label (short names stay round; wider ones become ovals):
+dark text, and auto-aligned anchors. Pass `label_position = :inner` for in-node
+white labels; marker size follows each label by default (short names stay round;
+wider ones become ovals):
 
 ```@example basic-fit
 using Graphs, DAGMakie, CairoMakie
@@ -135,7 +135,6 @@ g2, labels2 = confounding_graph(["nutrition", "X", "Y"])
 fig, ax, p = dagplot(g2;
     labels = labels2,
     label_position = :inner,
-    fit_node_size_to_labels = true,
 )
 fig
 ```

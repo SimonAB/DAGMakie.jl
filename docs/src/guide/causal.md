@@ -172,7 +172,11 @@ fig
 
 ## d-Separation titles
 
-Pass `separated` from `dsep` / `d_separated` for axis titles. Use a **fork**
+Pass `separated` from `dsep` / `d_separated` for axis labels. Defaults are a
+Makie MathTeX **title** (``X \perp Y \mid Z``) plus a plain **subtitle**
+(`d-separated` / `d-connected`) via [`dsep_axis_title`](@ref) /
+[`dsep_axis_subtitle`](@ref). MathTeXEngine cannot load LaTeX package macros
+such as ``\indep``, so the gloss stays outside the maths. Use a **fork**
 ``X ← Z → Y`` (no direct ``X → Y``): conditioning on ``Z`` d-separates ``X`` and
 ``Y``. A confounding triangle with ``X → Y`` keeps them d-connected.
 
@@ -180,7 +184,6 @@ Pass `separated` from `dsep` / `d_separated` for axis titles. Use a **fork**
 using Graphs, DAGMakie, CairoMakie
 
 g, labels = fork_graph(["X", "Z", "Y"])  # X ← Z → Y
-# X ⊥ Y | Z (Z blocks the only path)
 fig, ax, p = dagplot_dsep(g, 1, 3, Set([2]); separated = true, labels = labels)
 fig
 ```
@@ -198,7 +201,7 @@ fig = with_theme(dag_theme()) do
         outcome = 3,
         labels = labels,
     )
-    ax.title = "X ⊥ Y | Z (d-separated) · color_by ancestors"
+    apply_dsep_axis_labels!(ax, true, 1, 3, Set([2]); labels = labels)
     fig
 end
 fig
