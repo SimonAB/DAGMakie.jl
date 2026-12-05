@@ -37,18 +37,21 @@ require scientific declarations. These are not inferred from names or glyphs.
 The macro accepts a restricted declaration language and does not evaluate
 arbitrary Julia expressions.
 
-Bare names and literal strings name variables. Both `→` and `->` form chains;
-Unicode `↔` (or ASCII `bidirected(X, Y)`) adds a single bidirected confounding
-arc (DAGitty `<->` is not a Julia operator). `exposure`, `outcome`,
-`conditioning` and `latent` assign roles to variables already introduced by an
-arrow or standalone declaration. A tuple or vector assigns several variables to
-a role. Repeated edges and cycles are rejected. Bidirected arcs must stay
-binary (not mixed into a directed chain) and cannot be time-indexed.
+Bare names and literal strings name variables. Both `→` and `->` form chains.
+Bidirected confounding arcs inside `@dag begin … end` use Unicode `↔`, ASCII
+`<-->` (a real Julia operator), or `bidirected(X, Y)`. DAGitty's three-character
+`<->` is **not** valid Julia syntax; paste it via `@dag """ … """` (rewritten to
+`↔`) or use [`from_dagitty`](@ref). Prefer the block form for ordinary
+authoring. `exposure`, `outcome`, `conditioning` and `latent` assign roles to
+variables already introduced by an arrow or standalone declaration. A tuple or
+vector assigns several variables to a role. Repeated edges and cycles are
+rejected. Bidirected arcs must stay binary (not mixed into a directed chain)
+and cannot be time-indexed.
 
 ```julia
 confounded = @dag begin
     X → Y
-    X ↔ Y
+    X ↔ Y          # or: X <--> Y
     exposure = X
     outcome = Y
 end

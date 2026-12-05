@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.4.3 - 2026-12-05
+
+### Added
+
+- ASCII bidirected arrow `<-->` in `@dag begin … end` (Julia parses it; DAGitty
+  `<->` does not). Prefer `begin … end` with `↔` or `<-->`.
+- String-form `@dag """ … """` with the same declaration language, rewriting
+  DAGitty `<->` to `↔` (quoted `"…"` literals left alone). Full `dag { … }`
+  documents remain on `from_dagitty`.
+
 ## 0.4.2 - 2026-12-05
 
 ### Added

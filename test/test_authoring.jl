@@ -63,7 +63,11 @@
             "X ↔ X" => "itself",
             "X ↔ Y ↔ Z" => "binary",
             "A → B ↔ C" => "bidirected",
+            "X <--> X" => "itself",
+            "X <--> Y <--> Z" => "binary",
+            "A → B <--> C" => "bidirected",
             "X(t) ↔ Y(t)" => "time-indexed",
+            "X(t) <--> Y(t)" => "time-indexed",
             "bidirected(X(t), Y)" => "time-indexed",
         ]
             failure = rejected_dag(source)
@@ -97,6 +101,72 @@
         end
         @test count(e -> e.edge_type === Bidirected, ascii.semantics.edges) == 1
         @test ne(derive_graph(ascii).graph) == 1
+
+        ascii_op = DAGMakie.@dag begin
+            X → Y
+            X <--> Y
+            exposure = X
+            outcome = Y
+        end
+        unicode_edges = Set(
+            (e.edge_type, Set((e.src.value, e.dst.value))) for e in confounded.semantics.edges
+        )
+        @test Set(
+            (e.edge_type, Set((e.src.value, e.dst.value))) for e in ascii_op.semantics.edges
+        ) == unicode_edges
+
+        string_form = DAGMakie.@dag """
+            X -> Y
+            X <-> Y
+            exposure = X
+            outcome = Y
+        """
+        @test string_form.semantics.graph_kind === :dag
+        @test length(string_form.semantics.edges) == 2
+        @test count(e -> e.edge_type === Bidirected, string_form.semantics.edges) == 1
+        @test string_form.query.exposure == [NodeID("X")]
+        @test string_form.query.outcome == [NodeID("Y")]
+        @test Set(
+            (e.edge_type, Set((e.src.value, e.dst.value))) for e in string_form.semantics.edges
+        ) == unicode_edges
+
+        # `<->` inside a quoted node label must not be rewritten into an operator.
+        quoted = DAGMakie.@dag """
+            "A <-> B" -> C
+        """
+        @test only(quoted.semantics.edges).src.value == "A <-> B"
+
+        wrapped = DAGMakie.@dag """
+        begin
+            U -> V
+            U <-> V
+        end
+        """
+        @test count(e -> e.edge_type === Bidirected, wrapped.semantics.edges) == 1
+
+        @test_throws ArgumentError DAGMakie._dag_authoring_block_from_string("dag { X <-> Y }")
+
+        function rejected_dag_string(source)
+            expression = Meta.parse("DAGMakie.@dag \"\"\"\n$source\n\"\"\"")
+            return try
+                Core.eval(@__MODULE__, expression)
+                nothing
+            catch failure
+                failure isa LoadError ? failure.error : failure
+            end
+        end
+        for (source, message) in [
+            "X <-> X" => "itself",
+            "X <-> Y <-> Z" => "binary",
+            "A -> B <-> C" => "bidirected",
+            "X <--> X" => "itself",
+            "X <--> Y <--> Z" => "binary",
+            "A → B <--> C" => "bidirected",
+        ]
+            failure = rejected_dag_string(source)
+            @test failure isa ArgumentError
+            @test occursin(message, sprint(showerror, failure))
+        end
     end
 
     @testset "Time-indexed edges set lag and digraph kind" begin

@@ -4,6 +4,7 @@ const _DAG_AUTHORING_ROLES = (:exposure, :outcome, :conditioning, :latent)
 
 """
     @dag begin … end
+    @dag \"\"\" … \"\"\"
 
 Build an editable [`DAGState`](@ref) from directed / bidirected arrows and
 query roles. Use bare names or literal strings for nodes. A name on its own
@@ -13,14 +14,24 @@ Each role may be set once to an existing node name, a tuple of names, or a
 vector of names. [`evaluate_query`](@ref) checks whether those assignments
 support the requested causal query.
 
-Use `→` or `->` in a directed arrow chain. Use Unicode `↔` (or the ASCII
-helper `bidirected(X, Y)`) for a single bidirected confounding arc; Julia
-cannot parse DAGitty's `<->` token as an operator. Labels supply the node
-IDs, all nodes start with the `Observed` display type, and positions come
-from the standard graph layout. The `latent` query role explicitly declares
-which nodes are latent for the query. [`RenameNode`](@ref) updates the ID
-and its references when the label yields a different ID.
-[`inspect_model`](@ref) reports the resulting state.
+The usual surface is `@dag begin … end` — clearer for reading and teaching.
+Both forms accept the **same** declaration language. The optional string form
+exists mainly for pasting DAGitty's three-character `<->` (not a Julia
+operator); prefer Unicode `↔` or ASCII `<-->` in the block form.
+
+Use `→` or `->` in a directed arrow chain. Bidirected confounding arcs:
+
+- Unicode `↔` in `begin … end` (preferred)
+- ASCII `<-->` in `begin … end` (Julia parses this as an operator; `<->` does not)
+- ASCII `bidirected(X, Y)` in either form
+- DAGitty `<->` in the string form only (rewritten to `↔`)
+
+Labels supply the node IDs, all nodes start with the `Observed` display type,
+and positions come from the standard graph layout. The `latent` query role
+explicitly declares which nodes are latent for the query. [`RenameNode`](@ref)
+updates the ID and its references when the label yields a different ID.
+[`inspect_model`](@ref) reports the resulting state. Full `dag { … }` DAGitty
+documents stay on [`from_dagitty`](@ref).
 
 Time-indexed endpoints write discrete-time structure in SSM form. `H(t) → S(t)`
 is a same-step edge (`lag = 0`); `H(t) → H(t+1)` and `S(t) → H(t+1)` are lag-1
@@ -47,7 +58,7 @@ end
 
 confounded = @dag begin
     X → Y
-    X ↔ Y
+    X ↔ Y          # or ASCII: X <--> Y
     exposure = X
     outcome = Y
 end
@@ -63,7 +74,84 @@ feedback = @dag begin
 end
 ```
 """
-macro dag(block)
+macro dag(input)
+    block = _dag_authoring_input_block(input)
+    return _dag_authoring_from_block(block)
+end
+
+"""Resolve `@dag` input to a `:block` expression (string form rewrites `<->`)."""
+function _dag_authoring_input_block(input)
+    if input isa AbstractString
+        return _dag_authoring_block_from_string(String(input))
+    elseif Meta.isexpr(input, :block)
+        return input
+    end
+    throw(ArgumentError(
+        "@dag expects a begin … end block or a string body (block form: `↔` / `<-->`; string form also accepts DAGitty `<->`).",
+    ))
+end
+
+"""Rewrite DAGitty `<->` to Unicode `↔`, leaving contents of `"…"` literals alone."""
+function _dag_rewrite_ascii_bidirected(text::AbstractString)
+    out = IOBuffer()
+    i = firstindex(text)
+    n = ncodeunits(text)
+    while i <= n
+        c = text[i]
+        if c == '"'
+            print(out, c)
+            i = nextind(text, i)
+            while i <= n
+                ch = text[i]
+                print(out, ch)
+                if ch == '\\' && i < n
+                    i = nextind(text, i)
+                    print(out, text[i])
+                    i = nextind(text, i)
+                elseif ch == '"'
+                    i = nextind(text, i)
+                    break
+                else
+                    i = nextind(text, i)
+                end
+            end
+            continue
+        end
+        if c == '<' && startswith(SubString(text, i), "<->")
+            print(out, '↔')
+            i = nextind(text, nextind(text, nextind(text, i)))
+            continue
+        end
+        print(out, c)
+        i = nextind(text, i)
+    end
+    return String(take!(out))
+end
+
+"""Parse a string `@dag` body into a `:block` after rewriting `<->`."""
+function _dag_authoring_block_from_string(text::AbstractString)
+    rewritten = _dag_rewrite_ascii_bidirected(text)
+    body = strip(rewritten)
+    isempty(body) && throw(ArgumentError("@dag string body is empty."))
+    if occursin(r"(?i)^\s*dag\s*(\{|[\p{L}_])", body)
+        throw(ArgumentError(
+            "Full DAGitty `dag { … }` documents belong to from_dagitty; `@dag \"\"\"…\"\"\"` uses the same declaration language as `@dag begin … end` (arrows, roles, timed endpoints).",
+        ))
+    end
+    source = occursin(r"^begin\b", body) ? body : "begin\n$body\nend"
+    expr = try
+        Meta.parse(source)
+    catch err
+        throw(ArgumentError("Could not parse @dag string body: $(sprint(showerror, err))"))
+    end
+    Meta.isexpr(expr, :block) || throw(ArgumentError(
+        "@dag string body must parse to a begin … end block.",
+    ))
+    return expr
+end
+
+"""Walk a `@dag` `:block` into the quoted `_authored_dag` call."""
+function _dag_authoring_from_block(block)
     Meta.isexpr(block, :block) || throw(ArgumentError("@dag expects a begin … end block."))
     labels = String[]
     declared = Set{String}()
@@ -184,17 +272,24 @@ function _dag_authoring_bidirected_edge(source, target)
     return (source.label, target.label, nothing, true)
 end
 
+const _DAG_AUTHORING_BIDIRECTED_OPS = (:(↔), :(<-->))
+
+_dag_authoring_is_bidirected_op(expr) =
+    Meta.isexpr(expr, :call, 3) && expr.args[1] in _DAG_AUTHORING_BIDIRECTED_OPS
+
 _dag_authoring_is_nested_edge(expr) =
     _dag_authoring_arrow(expr) !== nothing ||
     _dag_authoring_bidirected_call(expr) !== nothing ||
-    (Meta.isexpr(expr, :call, 3) && expr.args[1] === :↔)
+    _dag_authoring_is_bidirected_op(expr)
 
 """Return `(left, right)` endpoints for a binary bidirected statement, or `nothing`."""
 function _dag_authoring_bidirected(statement)
-    if Meta.isexpr(statement, :call, 3) && statement.args[1] === :↔
+    if _dag_authoring_is_bidirected_op(statement)
         left, right = statement.args[2], statement.args[3]
         (_dag_authoring_is_nested_edge(left) || _dag_authoring_is_nested_edge(right)) &&
-            throw(ArgumentError("Bidirected @dag edges must be binary (`X ↔ Y`), not mixed chains."))
+            throw(ArgumentError(
+                "Bidirected @dag edges must be binary (`X ↔ Y` or `X <--> Y`), not mixed chains.",
+            ))
         return (_dag_authoring_endpoint(left), _dag_authoring_endpoint(right))
     end
     ascii = _dag_authoring_bidirected_call(statement)
@@ -228,14 +323,14 @@ function _dag_authoring_chain(statement)
     while arrow !== nothing
         source, target = arrow
         (_dag_authoring_bidirected_call(source) === nothing &&
-            !(Meta.isexpr(source, :call, 3) && source.args[1] === :↔)) ||
-            throw(ArgumentError("Directed @dag chains cannot include bidirected edges (↔)."))
+            !_dag_authoring_is_bidirected_op(source)) ||
+            throw(ArgumentError("Directed @dag chains cannot include bidirected edges (↔ / <-->)."))
         push!(endpoints, _dag_authoring_endpoint(source))
-        if Meta.isexpr(target, :call, 3) && target.args[1] === :↔
-            throw(ArgumentError("Directed @dag chains cannot include bidirected edges (↔)."))
+        if _dag_authoring_is_bidirected_op(target)
+            throw(ArgumentError("Directed @dag chains cannot include bidirected edges (↔ / <-->)."))
         end
         _dag_authoring_bidirected_call(target) === nothing ||
-            throw(ArgumentError("Directed @dag chains cannot include bidirected edges (↔)."))
+            throw(ArgumentError("Directed @dag chains cannot include bidirected edges (↔ / <-->)."))
         next = _dag_authoring_arrow(target)
         if next === nothing
             push!(endpoints, _dag_authoring_endpoint(target))
@@ -244,7 +339,7 @@ function _dag_authoring_chain(statement)
         arrow = next
     end
     throw(ArgumentError(
-        "Expected a node name, timed endpoint such as H(t), an arrow chain of literal node names, a bidirected edge (`X ↔ Y` or `bidirected(X, Y)`), or a query role.",
+        "Expected a node name, timed endpoint such as H(t), an arrow chain of literal node names, a bidirected edge (`X ↔ Y`, `X <--> Y`, `bidirected(X, Y)`, or string-form `X <-> Y`), or a query role.",
     ))
 end
 
