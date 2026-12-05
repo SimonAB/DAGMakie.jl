@@ -15,13 +15,14 @@ Pkg.add("Graphs")
 ```@example getting_started
 using Graphs, DAGMakie, CairoMakie
 
-# Create a simple chain: A → B → C
-g = SimpleDiGraph(3)
-add_edge!(g, 1, 2)
-add_edge!(g, 2, 3)
+model = @dag begin
+    habitat → grazing → recruitment
+    habitat → recruitment
+    exposure = grazing
+    outcome = recruitment
+end
 
-# Plot with labels
-fig, ax, p = dagplot(g, labels = ["A", "B", "C"])
+fig, ax, p = dagplot(model)
 fig
 ```
 
@@ -34,6 +35,11 @@ fig
 By default, labels sit **outside** compact nodes (`label_position = :outer`). Pass
 `label_position = :inner` with `fit_node_size_to_labels = true` for in-node white text
 (see [Basic Plotting](guide/basic.md)).
+
+The declaration creates an editable `DAGState`; node identifiers and Julia
+types are handled internally. `inspect_model(model)` exposes its current
+structure and assumptions. Standard `Graphs.jl` objects remain accepted.
+See [Authoring & interchange](guide/authoring.md) for DAGitty and tldraw exchange.
 
 ## Edge labels (structural parameters)
 

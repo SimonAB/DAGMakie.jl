@@ -79,7 +79,8 @@ function _codegen_causaldynamics(io, state)
         println(io, "CausalDynamics.set_node_prop!(graph, $i, :position, ",
                 _julia_literal(state.layout[id]), ")")
     end
-    latent = Int[index[id] for id in state.query.latent]
+    latent = Int[index[id] for id in order if
+        id in state.query.latent || state.semantics.nodes[id].node_type === Latent]
     next_latent = length(order) + 1
     for edge in edges
         src, dst = index[edge.src], index[edge.dst]

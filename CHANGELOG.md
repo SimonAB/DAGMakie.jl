@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Readable `@dag` declarations with implicit node bookkeeping, and structured
+  `inspect_model` output for humans and agents.
+- Tagged tldraw record import/export for editable graph exchange without a
+  mandatory browser or JSON dependency.
+- Documentation of graph authoring, interchange guarantees and scientific
+  assumptions that require explicit declarations.
+
+### Fixed
+
+- Keep automatic outer labels visible when plotting editable graph states;
+  in-node text colours now apply only to inner labels.
+
+- Match DAGitty's literal backslash escaping, including identifiers ending in
+  a backslash, and preserve very small coordinates without exponent syntax.
+- Add `to_dagitty(...; strict=true)` to reject omitted metadata, preview state
+  and non-total estimands. Default export warns about these omissions.
+
 ## 0.3.0 - 2026-12-03
 
 ### Breaking

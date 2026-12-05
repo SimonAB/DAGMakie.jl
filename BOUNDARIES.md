@@ -10,6 +10,8 @@
 - Temporal glyphs from declared `value_representation` (rounded only for `:interval_summary`); support and referent identity are never inferred from shape
 - Editable `DAGState` with stable node IDs, validated commands and undo/redo
 - DAGitty import and export, and reproducible Julia code generation
+- Simple declarative authoring and tagged tldraw record interchange through
+  the existing `DAGState`; scientific assumptions remain explicit
 - Optional Bonito SVG studio and CausalInference / CausalDynamics adapters, as
   specified in the [Causal Workbench RFC](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/CAUSAL_WORKBENCH_RFC.md)
 

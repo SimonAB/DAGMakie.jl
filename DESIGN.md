@@ -27,6 +27,10 @@ return certificates for the display.
   intact.
 - Julia and DAGitty exports make the graph reproducible. The Bonito extension
   is a client of the same command bus as Julia callers.
+- Simple authoring infers software bookkeeping only. Model inspection exposes
+  the same state to humans and agents without inventing declaration provenance.
+  Tagged tldraw records preserve graph identities and editable geometry;
+  unsupported metadata must be reported rather than discarded silently.
 - Coordinates are stored as Cartesian pairs. The SVG viewport converts its
   downward screen axis at the view boundary. Makie receives positions in
   derived vertex order and uses its usual `Point2f` representation.

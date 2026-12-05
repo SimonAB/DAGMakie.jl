@@ -55,7 +55,9 @@ function _state_plot_inputs(state, kwargs)
         node_marker = markers,
         node_strokecolor = role_styling ? styling.strokecolors : nothing,
         node_strokewidth = role_styling ? styling.strokewidths : nothing,
-        nlabels_color = role_styling ? styling.label_colors : nothing,
+        nlabels_color = role_styling &&
+            get(kwargs, :label_position, DEFAULT_LABEL_POSITION) === :inner ?
+            styling.label_colors : nothing,
         exposure = _plot_query_endpoint(query.exposure, id_to_idx),
         outcome = _plot_query_endpoint(query.outcome, id_to_idx),
         adjustment = Set(id_to_idx[id] for id in query.conditioning),

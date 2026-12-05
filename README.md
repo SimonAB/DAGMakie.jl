@@ -51,8 +51,25 @@ alignment, so no GraphMakie fork is required.
 ```julia
 using DAGMakie, CairoMakie
 
-# Confounding DAG Z → X → Y, Z → Y (triangle layout: confounder on top)
-fig, ax, p = dagplot_confounding(["Z", "X", "Y"])
+model = @dag begin
+    habitat → grazing → recruitment
+    habitat → recruitment
+    exposure = grazing
+    outcome = recruitment
+end
+
+fig, ax, p = dagplot(model)
+inspect_model(model)
+```
+
+The development interface handles identifiers and software types internally.
+Scientific assumptions, including latent status and temporal support, remain
+explicit. See [authoring and interchange](docs/src/guide/authoring.md) for
+DAGitty and editable tldraw record exchange.
+
+Structural path coefficients can be added separately:
+
+```julia
 
 # Structural path coefficients on edges (Graphs.edges order via helper)
 g, labels = confounding_graph(["Z", "X", "Y"])
@@ -97,6 +114,8 @@ fig, ax, p = dagplot_mediation(["Treatment", "Mediator", "Outcome"])
   (rounded rectangles for `:interval_summary` only; shape ≠ endurance)
 - Interventions: display-only `do(·)` surgery with `show_removed_edges` overlays
 - Interactive **DAG Studio** (`dag_studio`, optional `Bonito` + `CausalInference` + `CairoMakie` extensions): reactive `DAGState` with stable node IDs, undo/redo, total and controlled direct effect identification with MathML + LaTeX copy, live `Preview do(·)` surgery, ghost-edge previews, bidirectional Julia/DAGitty code, and SVG/PDF export
+- Readable `@dag` declarations, structured model inspection, and tagged tldraw
+  record exchange through the same editable graph state (development version)
 
 ## Ecosystem
 

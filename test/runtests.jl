@@ -11,6 +11,8 @@ using Makie: Point2f
     include("test_types.jl")
     include("test_state.jl")
     include("test_io.jl")
+    include("test_authoring.jl")
+    include("test_tldraw_io.jl")
     include("test_auto_align.jl")
     include("test_layout.jl")
     include("test_temporal_layout.jl")

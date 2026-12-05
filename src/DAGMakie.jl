@@ -82,6 +82,8 @@ include("dagplot_state.jl")
 include("dagitty_io.jl")
 include("codegen.jl")
 include("julia_import.jl")
+include("authoring.jl")
+include("tldraw_io.jl")
 include("identification_query.jl")
 include("studio.jl")
 include("visual_grammar.jl")
@@ -95,6 +97,7 @@ export dagplot, dagplot!
 
 # Editable graph state
 export from_dagitty, to_dagitty, to_julia_code, from_julia_code
+export @dag, inspect_model, from_tldraw, to_tldraw
 export evaluate_query, preview_command, dag_studio
 export NodeID, DAGState, DAGNodeState, DAGEdgeState, DAGQuery, derive_graph
 export node_state

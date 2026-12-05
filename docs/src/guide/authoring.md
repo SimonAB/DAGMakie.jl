@@ -1,0 +1,108 @@
+## Graph authoring and interchange
+
+```@meta
+CurrentModule = DAGMakie
+```
+
+A graph declaration names variables and their directed relationships. DAGMakie
+constructs the editable [`DAGState`](@ref), identifiers and software types.
+
+```@example authoring
+using DAGMakie
+
+model = @dag begin
+    habitat → grazing → recruitment
+    habitat → recruitment
+    exposure = grazing
+    outcome = recruitment
+end
+
+inspect_model(model)
+```
+
+The arrows declare a proposed causal graph. They do not establish causation
+from data. Latent variables, temporal support, onset and executable mechanisms
+require scientific declarations. These are not inferred from names or glyphs.
+The macro accepts a restricted declaration language and does not evaluate
+arbitrary Julia expressions.
+
+Bare names and literal strings name variables. Both `→` and `->` form chains;
+`exposure`, `outcome`, `conditioning` and `latent` assign roles to variables
+already introduced by an arrow or standalone declaration. A tuple or vector
+assigns several variables to a role. Repeated edges and cycles are rejected.
+
+The same state can be passed directly to `dag_studio(model)` after loading
+Bonito. Loading CausalWorkbench adds its workbench panels to that entry point;
+see the [CausalWorkbench guide](https://simonab.github.io/CausalWorkbench.jl/guide/).
+Temporal support and mechanisms still require explicit declarations before
+they can express the intended dynamical system.
+
+### Inspecting the model
+
+[`inspect_model`](@ref) returns structured information that humans and agents
+can read from the same state. Current values and software defaults are distinct
+from a history of how the model was authored. Existing `DAGState` values do not
+retain complete declaration provenance; inspection must not reconstruct it.
+
+### DAGitty
+
+[`from_dagitty`](@ref) and [`to_dagitty`](@ref) exchange the causal graph using
+the [DAGitty textual syntax](https://www.dagitty.net/manual-3.x.pdf).
+The syntax and causal analysis software are described by
+[Textor et al. (2016)](https://doi.org/10.1093/ije/dyw341).
+
+```@example authoring
+portable = to_dagitty(model)
+restored = from_dagitty(portable)
+inspect_model(restored)
+```
+
+DAGitty exchange covers supported graph edges, variable roles and coordinates.
+CDCS mechanism definitions and temporal declarations need richer storage.
+Use the original Julia model for executable simulation and temporal unfolding.
+`to_dagitty(model; strict=true)` rejects omitted metadata, intervention previews
+and non-total estimands; the default warns about these omissions. Positive
+lags and non-DAG graph kinds are rejected in both modes. Unrecognised imported
+node attributes and edge styling are not retained.
+
+### tldraw
+
+[`to_tldraw`](@ref) produces JSON-serialisable native records, including editable
+nodes, arrows and endpoint bindings. [`from_tldraw`](@ref) reads the tagged
+causal records back into `DAGState`. Unrelated canvas annotations remain outside
+the causal graph. This adapter requires no browser or JSON package for its
+dictionary-based interface.
+
+```@example authoring
+records = to_tldraw(model)
+canvas_model = from_tldraw(records)
+inspect_model(canvas_model)
+```
+
+The record adapter is distinct from a complete saved editor snapshot. To place
+exported records in an existing tldraw editor, use its store API; native document
+persistence also contains schema and session information. See the upstream
+[store](https://tldraw.dev/docs/store),
+[persistence](https://tldraw.dev/docs/persistence) and
+[shape metadata](https://tldraw.dev/docs/shapes) documentation.
+
+Metadata retains stable identities and CDCS attributes while visible labels and
+positions remain editable. This preserves declarations; it does not make
+tldraw an identification or simulation engine. Live editor synchronisation is
+outside this record adapter.
+
+Native records have been validated against `@tldraw/tlschema` 5.7.0. Import
+requires a tagged graph page and tagged causal shapes. Grouped or rotated graph
+shapes, dangling bindings and arrowheads that disagree with the declared edge
+type are rejected. Symbolic temporal metadata is supported by the safe literal
+codec; concrete custom objects require a separate representation and are
+rejected when they cannot be preserved.
+
+### API
+
+```@docs
+@dag
+inspect_model
+from_tldraw
+to_tldraw
+```

@@ -31,6 +31,9 @@ end
     encoded = to_dagitty(state)
     decoded = from_dagitty(encoded)
     @test to_dagitty(decoded) == encoded
+    @test decoded.semantics.order == state.semantics.order
+    edge_signature(state) = Set((edge.src, edge.dst, edge.edge_type) for edge in state.semantics.edges)
+    @test edge_signature(decoded) == edge_signature(state)
     @test decoded.layout == state.layout
     @test decoded.semantics.nodes[NodeID("other")].node_type == DAGMakie.Collider
     @test decoded.semantics.nodes[NodeID("other")].label == "path \\ and \$"
@@ -40,6 +43,11 @@ end
     @test_throws ArgumentError from_dagitty("dag { X [pos=\"1,NaN\"] }")
     @test_throws ArgumentError from_dagitty("dag { X [selected] }")
     @test_throws ArgumentError from_dagitty("dag { X -> }")
+    @test_throws ArgumentError from_dagitty("dag { X [latent] -> Y }")
+    @test_throws ArgumentError from_dagitty("dag { X -> Y [latent] -> Z }")
+    @test_throws ArgumentError from_dagitty("dag { X @-> Y }")
+    @test_throws ArgumentError from_dagitty("dag { X <-@ Y }")
+    @test_throws ArgumentError from_dagitty("dag { \"node\" }")
     @test_throws ArgumentError from_dagitty("dag { X } X")
     @test_throws ArgumentError to_dagitty(DAGState(; graph_kind=:digraph))
 
@@ -49,7 +57,8 @@ end
     parsed = Meta.parseall(code)
     @test !any(ex -> Meta.isexpr(ex, (:error, :incomplete)), parsed.args)
     recreated = Base.include_string(Module(gensym(:DAGMakieExport)), code)
-    @test to_dagitty(recreated) == to_dagitty(state)
+    exported = @test_logs (:warn, r"node metadata") to_dagitty(state)
+    @test (@test_logs (:warn, r"node metadata") to_dagitty(recreated)) == exported
     @test recreated.semantics.nodes[NodeID("metadata")].metadata[:check] === (missing, :β, "\$x")
     @test isempty(recreated.history.undo)
     @test_throws ArgumentError to_julia_code(state; target=:unknown)
@@ -66,6 +75,75 @@ end
         @test CausalDynamics.has_edge(graph, latent, 1)
         @test CausalDynamics.has_edge(graph, latent, 2)
     end
+end
+
+@testset "DAGitty interchange limits" begin
+    state = from_dagitty("""
+        dag {
+            "α\\path" [source, label="A \\"quoted\\" path" + " \\dir"]
+            "β" [target, label="two\\\\backslashes"]
+            "α\\path" -> "β"
+            "β" <-> "α\\path"
+            U [unobserved]; Z [a]
+        }
+        """)
+    α, β = NodeID("α\\path"), NodeID("β")
+    @test state.query.exposure == [α]
+    @test state.query.outcome == [β]
+    @test state.query.latent == [NodeID("U")]
+    @test state.query.conditioning == [NodeID("Z")]
+    @test state.semantics.nodes[α].label == "A \"quoted\" path \\dir"
+    @test state.semantics.nodes[β].label == "two\\\\backslashes"
+    @test length(state.semantics.edges) == 2
+
+    terminal = NodeID("trailing\\")
+    apply_command!(state, AddNode(terminal, "ends in \\"))
+    encoded = to_dagitty(state; strict=true)
+    @test occursin("\"α\\path\"", encoded)
+    @test occursin("label=\"two\\\\backslashes\"", encoded)
+    @test from_dagitty(encoded).semantics.nodes[terminal].label == "ends in \\"
+
+    apply_command!(state, SetNodeMetadata(α, Dict(:temporal_support => :pointwise)))
+    apply_command!(state, AddEdge(NodeID("U"), α; metadata=Dict(:mechanism => :linear)))
+    apply_command!(state, SetQuery(DAGQuery(; exposure=[α], outcome=[β],
+        intervention_preview=[α], estimand=:direct)))
+    @test_throws ArgumentError to_dagitty(state; strict=true)
+    encoded = @test_logs (:warn, r"node metadata, edge metadata, intervention preview, estimand") to_dagitty(state)
+    projected = from_dagitty(encoded)
+    @test projected.query.estimand === :total
+    @test isempty(projected.query.intervention_preview)
+    @test state.query.estimand === :direct
+    @test state.semantics.nodes[α].metadata[:temporal_support] === :pointwise
+
+    for name in ("graph", "node", "constructor", "toString", "__proto__", "valueOf",
+            "hasOwnProperty", "toLocaleString", "propertyIsEnumerable", "isPrototypeOf",
+            "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__")
+        @test_throws ArgumentError from_dagitty("dag { \"$name\" }")
+        invalid = DAGState()
+        apply_command!(invalid, AddNode(NodeID(name), "label"))
+        @test_throws ArgumentError to_dagitty(invalid)
+    end
+    multiline = DAGState()
+    apply_command!(multiline, AddNode(NodeID("X"), "line\nbreak"))
+    @test_throws ArgumentError to_dagitty(multiline)
+end
+
+@testset "DAGitty preserves effective latent nodes" begin
+    state = from_dagitty("dag { X [exposure]; Y [outcome]; U [latent]; U -> X; U -> Y; X -> Y }")
+    v, u = NodeID("V"), NodeID("U")
+    apply_command!(state, AddNode(v, "V"; node_type=DAGMakie.Latent))
+    apply_command!(state, AddEdge(v, NodeID("X")))
+    apply_command!(state, AddEdge(v, NodeID("Y")))
+
+    text = to_dagitty(state; strict=true)
+    @test occursin("\"U\" [latent, pos=", text)
+    @test occursin("\"V\" [latent, dagmakie_type=Latent, pos=", text)
+    restored = from_dagitty(text)
+    @test restored.query.latent == [u, v]
+    @test restored.semantics.nodes[u].node_type === DAGMakie.Observed
+    @test restored.semantics.nodes[v].node_type === DAGMakie.Latent
+    @test to_dagitty(restored; strict=true) == text
+    @test state.query.latent == [u]
 end
 
 @testset "Editable Julia format" begin

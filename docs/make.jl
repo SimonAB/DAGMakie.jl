@@ -29,6 +29,7 @@ makedocs(
         "Guides" => [
             "Basic plotting" => "guide/basic.md",
             "Graph studio" => "guide/studio.md",
+            "Authoring & interchange" => "guide/authoring.md",
             "Node types & styling" => "guide/styling.md",
             "Visual grammar" => "guide/visual_grammar.md",
             "Skeletons & time" => "guide/skeletons_and_time.md",
