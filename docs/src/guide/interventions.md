@@ -77,7 +77,8 @@ g, labels = confounding_graph(["Z", "X", "Y"])
 q = CausalQuery(2, 3; intervention = Intervention(2))
 @assert query_to_string(q, labels) == "P(Y | do(X))"
 
-fig = dagplot_do_comparison(g, Do(:X); labels = labels)  # CausalDynamics.Do
-# integer form still works: dagplot_do_comparison(g, 2; labels = labels)
+# Integer vertex form (standalone DAGMakie). With CausalDynamics loaded,
+# prefer: dagplot_do_comparison(g, Do(:X); labels = labels)
+fig = dagplot_do_comparison(g, 2; labels = labels)
 fig
 ```

@@ -25,6 +25,9 @@ dagplot_highlighted
 dagplot_highlighted!
 dagplot_backdoor
 dagplot_dsep
+dsep_axis_title
+dsep_axis_subtitle
+apply_dsep_axis_labels!
 dagplot_causal_paths
 dagplot_adjustment
 ```

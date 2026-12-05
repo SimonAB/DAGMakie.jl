@@ -9,6 +9,10 @@ CurrentModule = DAGMakie
 ```@docs
 dagplot
 dagplot!
+dagfigure
+dagfigure_dsep
+dagfigure_backdoor
+dagfigure_do_comparison
 ```
 
 ### Plot an editable graph
