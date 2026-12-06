@@ -157,13 +157,11 @@ end
 
 # Query roles and explicitly assigned visual types are independent.
 function _dagitty_node_type(attrs)
-    if haskey(attrs, "dagmakie_type")
-        for node_type in instances(NodeType)
-            string(node_type) == attrs["dagmakie_type"] && return node_type
-        end
-        throw(ArgumentError("Unknown DAGMakie node type $(repr(attrs["dagmakie_type"]))"))
-    end
-    return Observed
+    haskey(attrs, "dagmakie_type") || return Observed
+    raw = attrs["dagmakie_type"]
+    node_type = _parse_enum(NodeType, raw)
+    node_type === nothing && throw(ArgumentError("Unknown DAGMakie node type $(repr(raw))"))
+    return node_type
 end
 
 """

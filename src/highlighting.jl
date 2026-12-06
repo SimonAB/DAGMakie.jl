@@ -345,37 +345,36 @@ function _tex_escape_math_name(name::AbstractString)
 end
 
 """
-    _dsep_node_math_name(labels, idx; fallback) -> String
+    _dsep_node_name(labels, idx; fallback, latex) -> String
 
 Resolve a display name for d-separation titles. Prefer `labels[idx]` when
-present; otherwise use `fallback`.
+present; otherwise use `fallback`. Escapes TeX specials when `latex=true`.
 """
-function _dsep_node_math_name(labels, idx::Integer; fallback::AbstractString)
-    if labels === nothing
-        return String(fallback)
+function _dsep_node_name(labels, idx::Integer; fallback::AbstractString, latex::Bool)
+    if labels !== nothing && 1 <= Int(idx) <= length(labels)
+        raw = string(labels[Int(idx)])
+        return latex ? _tex_escape_math_name(raw) : raw
     end
-    i = Int(idx)
-    if i < 1 || i > length(labels)
-        return String(fallback)
-    end
-    return _tex_escape_math_name(string(labels[i]))
+    return String(fallback)
 end
 
 """
-    _dsep_conditioning_math(labels, z) -> String
+    _dsep_conditioning_text(labels, z; latex) -> String
 
-Format the conditioning set for a MathTeX title (`\\emptyset` when empty).
+Format the conditioning set for a d-separation title (`\\emptyset` / `∅` when empty).
 """
-function _dsep_conditioning_math(labels, z::Set{<:Integer})
-    if isempty(z)
-        return "\\emptyset"
-    end
-    names = String[]
-    for (k, idx) in enumerate(sort!(collect(z)))
-        push!(names, _dsep_node_math_name(labels, idx; fallback = "Z_{$k}"))
-    end
+function _dsep_conditioning_text(labels, z::Set{<:Integer}; latex::Bool)
+    isempty(z) && return latex ? "\\emptyset" : "∅"
+    labels === nothing && length(z) == 1 && return "Z"
+    names = String[
+        _dsep_node_name(labels, idx; fallback = latex ? "Z_{$k}" : "Z$k", latex)
+        for (k, idx) in enumerate(sort!(collect(z)))
+    ]
     return join(names, ", ")
 end
+
+_dsep_tokens(::Val{true}) = (mid = "\\mid", indep = "\\perp", neg = "\\neg")
+_dsep_tokens(::Val{false}) = (mid = "|", indep = "⊥", neg = "¬")
 
 """
     dsep_axis_subtitle(separated) -> String
@@ -409,34 +408,19 @@ function dsep_axis_title(
     labels = nothing,
     latex::Bool = true,
 )
-    xl = _dsep_node_math_name(labels, x; fallback = "X")
-    yl = _dsep_node_math_name(labels, y; fallback = "Y")
-    zl = if labels === nothing && length(z) == 1
-        "Z"
-    else
-        _dsep_conditioning_math(labels, z)
-    end
-
-    if latex
-        body = if separated === nothing
-            "$xl, $yl \\mid $zl"
-        elseif separated
-            "$xl \\perp $yl \\mid $zl"
-        else
-            # MathTeXEngine has no \\indep / reliable \\not\\perp overlay.
-            "\\neg($xl \\perp $yl \\mid $zl)"
-        end
-        return Makie.latexstring(body)
-    end
-
-    zl_plain = zl == "\\emptyset" ? "∅" : replace(zl, "_{" => "", "}" => "")
-    if separated === nothing
-        return "$xl, $yl | $zl_plain"
+    xl = _dsep_node_name(labels, x; fallback = "X", latex)
+    yl = _dsep_node_name(labels, y; fallback = "Y", latex)
+    zl = _dsep_conditioning_text(labels, z; latex)
+    tok = _dsep_tokens(Val(latex))
+    body = if separated === nothing
+        "$xl, $yl $(tok.mid) $zl"
     elseif separated
-        return "$xl ⊥ $yl | $zl_plain"
+        "$xl $(tok.indep) $yl $(tok.mid) $zl"
     else
-        return "¬($xl ⊥ $yl | $zl_plain)"
+        # MathTeXEngine has no \indep / reliable \not\perp overlay.
+        "$(tok.neg)($xl $(tok.indep) $yl $(tok.mid) $zl)"
     end
+    return latex ? Makie.latexstring(body) : body
 end
 
 """

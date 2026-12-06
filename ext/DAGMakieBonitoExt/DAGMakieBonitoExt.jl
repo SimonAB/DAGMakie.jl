@@ -8,6 +8,9 @@ include("protocol.jl")
 
 const ASSETS = joinpath(pkgdir(DAGMakie), "assets", "studio")
 
+# scm_notation.js must precede studio.js (issue #6).
+studio_js_assets() = [joinpath(ASSETS, "scm_notation.js"), joinpath(ASSETS, "studio.js")]
+
 function studio_observables(session, seed)
     studio = StudioSession(seed)
     commands = Observable("")
@@ -19,11 +22,7 @@ function studio_observables(session, seed)
 end
 
 function studio_app(initial::DAGState; panels = Function[], title::AbstractString = "Causal DAG Studio")
-    # scm_notation.js first: pure helpers for rolled-SCM time indexing (issue #6).
-    script = Bonito.JSCode([Bonito.JSString(
-        read(joinpath(ASSETS, "scm_notation.js"), String) * "\n" *
-        read(joinpath(ASSETS, "studio.js"), String),
-    )])
+    script = Bonito.JSCode([Bonito.JSString(join(read.(studio_js_assets(), String), "\n"))])
     style = read(joinpath(ASSETS, "studio.css"), String)
     seed = deepcopy(initial)
     return App(; title = String(title)) do session

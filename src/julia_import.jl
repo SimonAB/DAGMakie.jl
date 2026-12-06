@@ -10,24 +10,23 @@ function _julia_args(expression, head, n)
     return expression.args
 end
 
-function _julia_call(expression, allowed)
+function _julia_call(expression, allowed; allow_bare::Bool=false)
     Meta.isexpr(expression, :call) || _julia_import_error()
     callee, arguments... = expression.args
+    if allow_bare && callee isa Symbol
+        callee in allowed || _julia_import_error()
+        return callee, arguments
+    end
     module_name, member = _julia_args(callee, :., 2)
     module_name === :DAGMakie && member isa QuoteNode &&
         member.value in allowed || _julia_import_error()
     return member.value, arguments
 end
 
-"""Like [`_julia_call`](@ref), but also accepts bare names after `using DAGMakie`."""
-function _julia_call_name(expression, allowed)
-    Meta.isexpr(expression, :call) || _julia_import_error()
-    callee, arguments... = expression.args
-    if callee isa Symbol
-        callee in allowed || _julia_import_error()
-        return callee, arguments
-    end
-    return _julia_call(expression, allowed)
+function _unpack_apply_command(expression, allowed; allow_bare::Bool=false)
+    _, arguments = _julia_call(expression, (:apply_command!,); allow_bare)
+    length(arguments) == 2 && first(arguments) === :state || _julia_import_error()
+    return _julia_call(last(arguments), allowed; allow_bare)
 end
 
 const _JULIA_IMPORT_NUMBERS = (
@@ -35,9 +34,6 @@ const _JULIA_IMPORT_NUMBERS = (
     Float16, Float32, Float64,
 )
 const _JULIA_IMPORT_NUMBER_TYPES = Dict(nameof(type) => type for type in _JULIA_IMPORT_NUMBERS)
-const _JULIA_IMPORT_ENUMS = Dict(
-    Symbol(string(value)) => value for value in (instances(NodeType)..., instances(EdgeType)...)
-)
 
 function _read_julia_literal(value)
     value isa Union{Bool,String,_JULIA_IMPORT_NUMBERS...} && return value
@@ -51,10 +47,12 @@ function _read_julia_literal(value)
     value.head === :vect && return Base.vect(map(_read_julia_literal, value.args)...)
     if value.head === :.
         namespace, field = _julia_args(value, :., 2)
-        namespace === :DAGMakie && field isa QuoteNode || _julia_import_error()
-        return get(_JULIA_IMPORT_ENUMS, field.value) do
+        namespace === :DAGMakie && field isa QuoteNode && field.value isa Symbol ||
             _julia_import_error()
-        end
+        name = string(field.value)
+        enum_val = something(_parse_enum(NodeType, name), _parse_enum(EdgeType, name), Some(nothing))
+        enum_val === nothing && _julia_import_error()
+        return enum_val
     end
     if value.head === :macrocall
         literal, line, text = _julia_args(value, :macrocall, 3)
@@ -83,11 +81,8 @@ function _read_julia_literal(value)
     if haskey(_JULIA_IMPORT_NUMBER_TYPES, callee) && argument isa Real
         return _JULIA_IMPORT_NUMBER_TYPES[callee](argument)
     end
-    if callee === :NodeID
-        argument isa String || _julia_import_error()
-        return NodeID(argument)
-    end
-    _julia_call(value, (:NodeID,))
+    _julia_call(value, (:NodeID,); allow_bare=true)
+    argument isa String || _julia_import_error()
     return NodeID(argument)
 end
 
@@ -119,9 +114,7 @@ end
 
 """Parse `apply_command!(state, MoveNode(NodeID(\"X\"), (x, y)))` (bare or qualified)."""
 function _read_julia_move_command(expression)
-    _, arguments = _julia_call_name(expression, (:apply_command!,))
-    length(arguments) == 2 && first(arguments) === :state || _julia_import_error()
-    _, fields = _julia_call_name(last(arguments), (:MoveNode,))
+    _, fields = _unpack_apply_command(expression, (:MoveNode,); allow_bare=true)
     positional, keywords = _read_julia_arguments(collect(fields))
     isempty(keywords) || _julia_import_error()
     length(positional) == 2 || _julia_import_error()
@@ -156,7 +149,8 @@ function _read_julia_dag_state(code)
         err isa ArgumentError || rethrow()
         _julia_import_error()
     end
-    state = Core.eval(@__MODULE__, _dag_authoring_from_block(block))
+    parsed = _parse_dag_block(block)
+    state = _authored_dag(parsed.labels, parsed.arrows, parsed.query_roles)
     for statement in @view code[3:end]
         apply_command!(state, _read_julia_move_command(statement))
     end
@@ -188,9 +182,7 @@ function _read_julia_command_state(code)
             query = _construct_julia(constructor, :DAGQuery, DAGQuery)
             continue
         end
-        _, arguments = _julia_call(statement, (:apply_command!,))
-        length(arguments) == 2 && first(arguments) === :state || _julia_import_error()
-        command, fields = _julia_call(last(arguments), (:AddNode, :AddEdge, :SetQuery))
+        command, fields = _unpack_apply_command(statement, (:AddNode, :AddEdge, :SetQuery))
         if command === :SetQuery
             fields == [:query] && query !== nothing || _julia_import_error()
             apply_command!(state, SetQuery(query))

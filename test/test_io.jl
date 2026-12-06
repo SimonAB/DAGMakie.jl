@@ -217,6 +217,19 @@ end
     @test timed_restored.semantics.graph_kind === :digraph
     @test timed_restored.layout[NodeID("H")] == (1.0, 2.0)
 
+    timed_str = @dag begin
+        "Host H"(t) → S(t)
+        "Host H"(t) → "Host H"(t+1)
+        exposure = "Host H"
+        outcome = S
+    end
+    timed_str_code = to_julia_code(timed_str; target=:dag)
+    @test occursin("\"Host H\"(t) → S(t)", timed_str_code)
+    @test occursin("\"Host H\"(t) → \"Host H\"(t+1)", timed_str_code)
+    timed_str_restored = from_julia_code(timed_str_code)
+    @test timed_str_restored.semantics.graph_kind === :digraph
+    @test to_julia_code(timed_str_restored; target=:dag) == timed_str_code
+
     rich = deepcopy(state)
     apply_command!(rich, AddNode(NodeID("meta"), "meta";
         metadata=Dict(:note => "x")))

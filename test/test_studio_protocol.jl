@@ -61,6 +61,9 @@ end
 @testset "Studio SCM temporal support snapshot (#6)" begin
     ext = Base.get_extension(DAGMakie, :DAGMakieBonitoExt)
     @test ext !== nothing
+    js_assets = ext.studio_js_assets()
+    @test basename.(js_assets) == ["scm_notation.js", "studio.js"]
+    @test all(isfile, js_assets)
     mixed = DAGState(; graph_kind=:digraph)
     apply_command!(mixed, AddNode(NodeID("A"), "Assignment";
         metadata=Dict(:temporal_support => :global, :value_representation => :attribute)))

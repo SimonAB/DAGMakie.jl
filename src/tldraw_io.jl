@@ -7,7 +7,6 @@
 const _TLDRAW_META = "dagmakie"
 const _TLDRAW_VERSION = 1
 const _TLDRAW_SCALE = 128.0
-const _TLDRAW_QUERY_ROLES = (:exposure, :outcome, :conditioning, :latent, :intervention_preview)
 
 _tldraw_error(message) = throw(ArgumentError("tldraw: " * message))
 _tldraw_vec(x, y) = Dict("x" => x, "y" => y)
@@ -62,26 +61,81 @@ function _tldraw_decode_metadata(raw)
     return result
 end
 
-_tldraw_metadata_equal(a, b) = typeof(a) === typeof(b) && isequal(a, b)
+const _TLDRAW_SCALAR_LITERALS = Union{
+    Nothing, Missing, Bool, String, Symbol,
+    Int8, Int16, Int32, Int64, Int128,
+    UInt8, UInt16, UInt32, UInt64, UInt128,
+    Float16, Float32, Float64,
+}
 
-function _tldraw_metadata_equal(a::Dict, b::Dict)
-    typeof(a) === typeof(b) && keys(a) == keys(b) || return false
-    return all(key -> _tldraw_metadata_equal(a[key], b[key]), keys(a))
-end
-
-function _tldraw_metadata_equal(a::Union{Tuple,Vector}, b::Union{Tuple,Vector})
-    typeof(a) === typeof(b) && length(a) == length(b) || return false
-    return all(_tldraw_metadata_equal(left, right) for (left, right) in zip(a, b))
+_supports_julia_literal(::Any) = false
+_supports_julia_literal(::_TLDRAW_SCALAR_LITERALS) = true
+_supports_julia_literal(x::Tuple) = all(_supports_julia_literal, x)
+_supports_julia_literal(x::Dict{Symbol, Any}) = all(_supports_julia_literal, values(x))
+function _supports_julia_literal(x::Vector)
+    isempty(x) && return eltype(x) === Any
+    all(_supports_julia_literal, x) || return false
+    return mapreduce(typeof, promote_type, x) === eltype(x)
 end
 
 function _tldraw_encode_metadata(metadata)
-    literal = _julia_literal(metadata)
-    _tldraw_metadata_equal(_tldraw_decode_metadata(literal), metadata) ||
+    _supports_julia_literal(metadata) ||
         _tldraw_error("metadata cannot be preserved by the DAGMakie literal format")
-    return literal
+    return _julia_literal(metadata)
 end
 
 _tldraw_lag_label(lag) = lag === nothing ? "" : "lag $lag"
+
+function _tldraw_node_record(state::DAGState, namespace::String, page_id::AbstractString, index::Int, id::NodeID)
+    node = state.semantics.nodes[id]
+    is_latent = node.node_type === Latent || id in state.query.latent
+    x, y = state.layout[id] .* (_TLDRAW_SCALE, -_TLDRAW_SCALE)
+    _validate_position((x, y))
+    props = Dict{String,Any}(
+        "geo" => get(node.metadata, :value_representation, nothing) === :interval_summary ? "rectangle" : "ellipse",
+        "w" => 104, "h" => 60, "growY" => 0, "url" => "", "scale" => 1,
+        "align" => "middle", "verticalAlign" => "middle", "font" => "sans",
+        "color" => "black", "labelColor" => "black", "fill" => "solid",
+        "dash" => is_latent ? "dashed" : "solid", "size" => "s",
+        "flipX" => false, "flipY" => false, "richText" => _tldraw_rich_text(node.label),
+    )
+    meta = _tldraw_tag("node"; node_id=id.value, node_type=string(node.node_type),
+        order=index, metadata=_tldraw_encode_metadata(node.metadata))
+    shape_id = "shape:dagmakie-" * namespace * "-n-" * bytes2hex(codeunits(id.value))
+    return _tldraw_shape(shape_id, page_id, "geo", length(state.semantics.edges) + index, x, y, props, meta)
+end
+
+function _tldraw_edge_records(edge::DAGEdgeState, nodes, namespace::String, page_id::AbstractString, index::Int, pairs)
+    edge.edge_type in (Directed, Bidirected) || _tldraw_error("unsupported editable edge type")
+    source, target = nodes[edge.src], nodes[edge.dst]
+    x, y = source["x"], source["y"]
+    self_edge = edge.src == edge.dst
+    pair = minmax(edge.src.value, edge.dst.value)
+    lane = get(pairs, pair, 0)
+    pairs[pair] = lane + 1
+    start_anchor, end_anchor = self_edge ? (0.25, 0.75) : (0.5, 0.5)
+    dx, dy = (target["x"] - x, target["y"] - y)
+    _validate_position((dx, dy))
+    props = Dict{String,Any}(
+        "kind" => "arc", "elbowMidPoint" => 0.5, "dash" => "solid", "size" => "s",
+        "fill" => "none", "color" => "black", "labelColor" => "black",
+        "bend" => self_edge ? 70 + 22lane : 22lane,
+        "start" => _tldraw_vec(104start_anchor, 30), "end" => _tldraw_vec(dx + 104end_anchor, dy + 30),
+        "arrowheadStart" => edge.edge_type === Bidirected ? "arrow" : "none",
+        "arrowheadEnd" => "arrow", "labelPosition" => 0.5, "font" => "sans", "scale" => 1,
+        "richText" => _tldraw_rich_text(_tldraw_lag_label(edge.lag)),
+    )
+    edge_id = "dagmakie-" * namespace * "-e-" * string(index)
+    arrow_id = "shape:" * edge_id
+    meta = _tldraw_tag("edge"; edge_type=string(edge.edge_type), order=index,
+        lag=edge.lag === nothing ? nothing : string(edge.lag),
+        metadata=_tldraw_encode_metadata(edge.metadata))
+    return (
+        _tldraw_shape(arrow_id, page_id, "arrow", index, x, y, props, meta),
+        _tldraw_binding("binding:" * edge_id * "-start", arrow_id, source["id"], "start", start_anchor),
+        _tldraw_binding("binding:" * edge_id * "-end", arrow_id, target["id"], "end", end_anchor),
+    )
+end
 
 """
     to_tldraw(state; page_id="page:dagmakie") -> Vector{Dict{String,Any}}
@@ -105,7 +159,7 @@ function to_tldraw(state::DAGState; page_id::AbstractString="page:dagmakie")
     startswith(page_id, "page:") && length(page_id) > 5 ||
         _tldraw_error("expected a non-empty page: record ID")
     graph_query = Dict(string(role) => [id.value for id in getproperty(state.query, role)]
-        for role in _TLDRAW_QUERY_ROLES)
+        for role in _DAG_QUERY_ROLES)
     query = Dict{String,Any}(graph_query..., "estimand" => string(state.query.estimand))
     page_meta = _tldraw_tag("graph"; graph_kind=string(state.semantics.graph_kind), query)
     records = [Dict{String,Any}(
@@ -114,60 +168,16 @@ function to_tldraw(state::DAGState; page_id::AbstractString="page:dagmakie")
     )]
 
     namespace = bytes2hex(codeunits(page_id))
-    node_shape_id(id) = "shape:dagmakie-" * namespace * "-n-" * bytes2hex(codeunits(id.value))
     nodes = Dict{NodeID,Dict{String,Any}}()
     for (index, id) in enumerate(state.semantics.order)
-        node = state.semantics.nodes[id]
-        is_latent = node.node_type === Latent || id in state.query.latent
-        x, y = state.layout[id] .* (_TLDRAW_SCALE, -_TLDRAW_SCALE)
-        _validate_position((x, y))
-        props = Dict{String,Any}(
-            "geo" => get(node.metadata, :value_representation, nothing) === :interval_summary ? "rectangle" : "ellipse",
-            "w" => 104, "h" => 60, "growY" => 0, "url" => "", "scale" => 1,
-            "align" => "middle", "verticalAlign" => "middle", "font" => "sans",
-            "color" => "black", "labelColor" => "black", "fill" => "solid",
-            "dash" => is_latent ? "dashed" : "solid", "size" => "s",
-            "flipX" => false, "flipY" => false, "richText" => _tldraw_rich_text(node.label),
-        )
-        meta = _tldraw_tag("node"; node_id=id.value, node_type=string(node.node_type),
-            order=index, metadata=_tldraw_encode_metadata(node.metadata))
-        shape = _tldraw_shape(node_shape_id(id), page_id, "geo",
-            length(state.semantics.edges) + index, x, y, props, meta)
+        shape = _tldraw_node_record(state, namespace, page_id, index, id)
         nodes[id] = shape
         push!(records, shape)
     end
 
     pairs = Dict{Tuple{String,String},Int}()
     for (index, edge) in enumerate(state.semantics.edges)
-        edge.edge_type in (Directed, Bidirected) || _tldraw_error("unsupported editable edge type")
-        source, target = nodes[edge.src], nodes[edge.dst]
-        x, y = source["x"], source["y"]
-        self_edge = edge.src == edge.dst
-        pair = minmax(edge.src.value, edge.dst.value)
-        lane = get(pairs, pair, 0)
-        pairs[pair] = lane + 1
-        start_anchor, end_anchor = self_edge ? (0.25, 0.75) : (0.5, 0.5)
-        dx, dy = (target["x"] - x, target["y"] - y)
-        _validate_position((dx, dy))
-        props = Dict{String,Any}(
-            "kind" => "arc", "elbowMidPoint" => 0.5, "dash" => "solid", "size" => "s",
-            "fill" => "none", "color" => "black", "labelColor" => "black",
-            "bend" => self_edge ? 70 + 22lane : 22lane,
-            "start" => _tldraw_vec(104start_anchor, 30), "end" => _tldraw_vec(dx + 104end_anchor, dy + 30),
-            "arrowheadStart" => edge.edge_type === Bidirected ? "arrow" : "none",
-            "arrowheadEnd" => "arrow", "labelPosition" => 0.5, "font" => "sans", "scale" => 1,
-            "richText" => _tldraw_rich_text(_tldraw_lag_label(edge.lag)),
-        )
-        edge_id = "dagmakie-" * namespace * "-e-" * string(index)
-        arrow_id = "shape:" * edge_id
-        meta = _tldraw_tag("edge"; edge_type=string(edge.edge_type), order=index,
-            lag=edge.lag === nothing ? nothing : string(edge.lag),
-            metadata=_tldraw_encode_metadata(edge.metadata))
-        push!(records, _tldraw_shape(arrow_id, page_id, "arrow", index, x, y, props, meta))
-        push!(records, _tldraw_binding("binding:" * edge_id * "-start", arrow_id,
-            source["id"], "start", start_anchor))
-        push!(records, _tldraw_binding("binding:" * edge_id * "-end", arrow_id,
-            target["id"], "end", end_anchor))
+        push!(records, _tldraw_edge_records(edge, nodes, namespace, page_id, index, pairs)...)
     end
     return records
 end
@@ -259,7 +269,7 @@ end
 
 function _tldraw_query(raw)
     query = _tldraw_object(raw, "graph query")
-    roles = map(_TLDRAW_QUERY_ROLES) do role
+    roles = map(_DAG_QUERY_ROLES) do role
         ids = _tldraw_array(_tldraw_field(query, string(role)), "query role $role")
         return NodeID[NodeID(_tldraw_string(id, "query node ID")) for id in ids]
     end
@@ -271,14 +281,14 @@ function _tldraw_node(state, shape, tag)
     shape_id = shape["id"]
     startswith(shape_id, "shape:") || _tldraw_error("invalid geo shape ID $shape_id")
     type_name = _tldraw_string(_tldraw_field(tag, "node_type"), "node type")
-    type = findfirst(v -> string(v) == type_name, instances(NodeType))
-    type === nothing && _tldraw_error("unknown node type $(repr(type_name))")
+    node_type = _parse_enum(NodeType, type_name)
+    node_type === nothing && _tldraw_error("unknown node type $(repr(type_name))")
     id = NodeID(_tldraw_string(_tldraw_field(tag, "node_id"), "stable node ID"))
     props = _tldraw_object(_tldraw_field(shape, "props"), "geo shape properties")
     label = _tldraw_plain_text(_tldraw_field(props, "richText"))
     x, y = (_tldraw_number(_tldraw_field(shape, key), "node $key") for key in ("x", "y"))
     metadata = _tldraw_decode_metadata(_tldraw_field(tag, "metadata"))
-    apply_command!(state, AddNode(id, label; node_type=instances(NodeType)[type],
+    apply_command!(state, AddNode(id, label; node_type,
         position=(x / _TLDRAW_SCALE, y / -_TLDRAW_SCALE), metadata))
     return id
 end
@@ -295,13 +305,10 @@ function _tldraw_edge(state, shape, tag, ends)
     startswith(arrow_id, "shape:") || _tldraw_error("invalid arrow shape ID $arrow_id")
     src, dst = get(ends, "start", nothing), get(ends, "end", nothing)
     src !== nothing && dst !== nothing || _tldraw_error("arrow $arrow_id must bind both terminals")
-    edge_type = if _tldraw_field(tag, "edge_type") == "Directed"
-        Directed
-    elseif tag["edge_type"] == "Bidirected"
-        Bidirected
-    else
-        _tldraw_error("unsupported edge type $(repr(tag["edge_type"]))")
-    end
+    edge_type_name = _tldraw_string(_tldraw_field(tag, "edge_type"), "edge type")
+    edge_type = _parse_enum(EdgeType, edge_type_name)
+    edge_type in (Directed, Bidirected) ||
+        _tldraw_error("unsupported edge type $(repr(edge_type_name))")
     props = _tldraw_object(_tldraw_field(shape, "props"), "arrow properties")
     expected_start = edge_type === Bidirected ? "arrow" : "none"
     _tldraw_field(props, "arrowheadStart") == expected_start &&
@@ -315,23 +322,7 @@ function _tldraw_edge(state, shape, tag, ends)
     return nothing
 end
 
-"""
-    from_tldraw(data; page_id=nothing) -> DAGState
-
-Read version 1 DAGMakie records from a native tldraw record array, an ID-keyed
-store, a store or editor snapshot, or a decoded `.tldr` document with a
-`records` array. Select the sole tagged graph page, or provide its `page_id`
-when several graphs are present. Untagged canvas shapes and annotation arrows
-are ignored. Use `meta.dagmakie` to explicitly identify graph nodes and edges.
-
-Geo rich text supplies plain labels and the shape origins give positions.
-An edge follows its start and end bindings to tagged nodes on the selected
-page. Graph kind, display types, query roles and temporal declarations are
-read from DAGMakie metadata. Grouped or rotated graph shapes, malformed bindings,
-duplicates and conflicting arrowheads or lag labels raise `ArgumentError`. The imported
-state starts with empty undo and redo histories.
-"""
-function from_tldraw(data::Union{AbstractDict,AbstractVector}; page_id=nothing)
+function _tldraw_index_records(data)
     records = Dict{String,AbstractDict}()
     graph_pages = String[]
     for raw in _tldraw_records(data)
@@ -343,19 +334,23 @@ function from_tldraw(data::Union{AbstractDict,AbstractVector}; page_id=nothing)
             push!(graph_pages, id)
         end
     end
+    return (; records, graph_pages)
+end
+
+function _tldraw_resolve_page(graph_pages, page_id)
     if page_id === nothing
         isempty(graph_pages) && _tldraw_error("no tagged DAGMakie graph page found")
         length(graph_pages) == 1 || _tldraw_error("choose a tagged graph page with page_id")
         page_id = only(graph_pages)
     end
-    page_id = _tldraw_string(page_id, "page ID")
-    page_id in graph_pages && startswith(page_id, "page:") ||
-        _tldraw_error("no tagged DAGMakie graph page at $(repr(page_id))")
-    config = _tldraw_read_tag(records[page_id], "graph")
-    graph_kind = _tldraw_string(_tldraw_field(config, "graph_kind"), "graph kind")
-    state = DAGState(; graph_kind=Symbol(graph_kind))
+    resolved = _tldraw_string(page_id, "page ID")
+    resolved in graph_pages && startswith(resolved, "page:") ||
+        _tldraw_error("no tagged DAGMakie graph page at $(repr(resolved))")
+    return resolved
+end
 
-    nodes, arrows = [], []
+function _tldraw_collect_shapes(records, graph_pages, page_id)
+    nodes, arrows = Tuple{AbstractDict,AbstractDict}[], Tuple{AbstractDict,AbstractDict}[]
     arrow_ids = Set{String}()
     for (id, record) in pairs(records)
         _tldraw_tagged(record) || continue
@@ -379,11 +374,10 @@ function from_tldraw(data::Union{AbstractDict,AbstractVector}; page_id=nothing)
             _tldraw_error("unsupported graph shape type $(repr(type)) on $id")
         end
     end
+    return (; nodes, arrows, arrow_ids)
+end
 
-    ids = Dict{String,NodeID}()
-    for (shape, tag) in sort!(nodes; by=entry -> (_tldraw_order(last(entry)), first(entry)["id"]))
-        ids[shape["id"]] = _tldraw_node(state, shape, tag)
-    end
+function _tldraw_collect_bindings(records, arrow_ids, ids, page_id)
     terminals = Dict{String,Dict{String,NodeID}}()
     for (id, record) in pairs(records)
         record["typeName"] == "binding" || continue
@@ -400,10 +394,42 @@ function from_tldraw(data::Union{AbstractDict,AbstractVector}; page_id=nothing)
         haskey(ends, terminal) && _tldraw_error("duplicate $terminal binding on $arrow_id")
         ends[terminal] = ids[target]
     end
+    return terminals
+end
 
-    for (shape, tag) in sort!(arrows; by=entry -> (_tldraw_order(last(entry)), first(entry)["id"]))
-        ends = get(terminals, shape["id"], Dict{String,NodeID}())
-        _tldraw_edge(state, shape, tag, ends)
+"""
+    from_tldraw(data; page_id=nothing) -> DAGState
+
+Read version 1 DAGMakie records from a native tldraw record array, an ID-keyed
+store, a store or editor snapshot, or a decoded `.tldr` document with a
+`records` array. Select the sole tagged graph page, or provide its `page_id`
+when several graphs are present. Untagged canvas shapes and annotation arrows
+are ignored. Use `meta.dagmakie` to explicitly identify graph nodes and edges.
+
+Geo rich text supplies plain labels and the shape origins give positions.
+An edge follows its start and end bindings to tagged nodes on the selected
+page. Graph kind, display types, query roles and temporal declarations are
+read from DAGMakie metadata. Grouped or rotated graph shapes, malformed bindings,
+duplicates and conflicting arrowheads or lag labels raise `ArgumentError`. The imported
+state starts with empty undo and redo histories.
+"""
+function from_tldraw(data::Union{AbstractDict,AbstractVector}; page_id=nothing)
+    records, graph_pages = _tldraw_index_records(data)
+    resolved_page = _tldraw_resolve_page(graph_pages, page_id)
+    config = _tldraw_read_tag(records[resolved_page], "graph")
+    graph_kind = _tldraw_string(_tldraw_field(config, "graph_kind"), "graph kind")
+    state = DAGState(; graph_kind=Symbol(graph_kind))
+
+    shapes = _tldraw_collect_shapes(records, graph_pages, resolved_page)
+    by_order(entry) = (_tldraw_order(last(entry)), first(entry)["id"])
+
+    ids = Dict{String,NodeID}()
+    for (shape, tag) in sort!(shapes.nodes; by=by_order)
+        ids[shape["id"]] = _tldraw_node(state, shape, tag)
+    end
+    terminals = _tldraw_collect_bindings(records, shapes.arrow_ids, ids, resolved_page)
+    for (shape, tag) in sort!(shapes.arrows; by=by_order)
+        _tldraw_edge(state, shape, tag, get(terminals, shape["id"], Dict{String,NodeID}()))
     end
     apply_command!(state, SetQuery(_tldraw_query(_tldraw_field(config, "query"))))
     empty!(state.history.undo)

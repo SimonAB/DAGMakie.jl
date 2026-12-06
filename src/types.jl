@@ -41,6 +41,9 @@ Enumeration of node types in causal diagrams.
     SwigFixed
 end
 
+const _NODE_TYPE_BY_NAME = Dict(string(v) => v for v in instances(NodeType))
+_parse_enum(::Type{NodeType}, s::AbstractString) = get(_NODE_TYPE_BY_NAME, s, nothing)
+
 """
     NodeSpec
 
@@ -104,6 +107,9 @@ Enumeration of edge types in causal diagrams.
     Undirected
     Modifier
 end
+
+const _EDGE_TYPE_BY_NAME = Dict(string(v) => v for v in instances(EdgeType))
+_parse_enum(::Type{EdgeType}, s::AbstractString) = get(_EDGE_TYPE_BY_NAME, s, nothing)
 
 """
     EdgeSpec
@@ -256,104 +262,58 @@ edge(src::Int, dst::Int; kwargs...) = EdgeSpec(src, dst; kwargs...)
 # Default styling for node types
 # =============================================================================
 
+struct _NodeTypeStyle
+    color::Any
+    marker::Symbol
+    strokewidth::Float64
+    strokecolor::Any
+    label_color::Any
+end
+
+const _NODE_TYPE_STYLES = Dict{NodeType, _NodeTypeStyle}(
+    Observed      => _NodeTypeStyle(COLOR_NEUTRAL_FILL,    :circle,  1.0,                 COLOR_NEUTRAL_STROKE,  COLOR_ROLE_LABEL),
+    Latent        => _NodeTypeStyle(:gray,                 :circle,  2.0,                 :gray,                 COLOR_ROLE_LABEL),
+    Treatment     => _NodeTypeStyle(COLOR_EXPOSURE_FILL,   :circle,  TREATMENT_STROKEWIDTH, COLOR_EXPOSURE_STROKE, COLOR_ROLE_LABEL),
+    Outcome       => _NodeTypeStyle(COLOR_OUTCOME_FILL,    :circle,  OUTCOME_STROKEWIDTH, COLOR_OUTCOME_STROKE,  COLOR_ROLE_LABEL),
+    Instrument    => _NodeTypeStyle(NODE_COLOR_CONFOUNDER, :diamond, 1.0,                 :black,                :white),
+    Confounder    => _NodeTypeStyle(NODE_COLOR_CONFOUNDER, :circle,  1.0,                 :black,                :white),
+    Mediator      => _NodeTypeStyle(NODE_COLOR_MEDIATOR,   :circle,  1.0,                 :black,                :white),
+    Collider      => _NodeTypeStyle(:mediumpurple,         :circle,  1.0,                 :black,                :white),
+    EffectMeasure => _NodeTypeStyle(NODE_COLOR_EFFECT,     :rect,    1.0,                 :black,                :white),
+    SwigFixed     => _NodeTypeStyle(NODE_COLOR_SWIG_FIXED, :rect,    2.0,                 COLOR_NEUTRAL_STROKE,  COLOR_ROLE_LABEL),
+)
+
 """
     default_node_color(type::NodeType)
 
 Return the default colour for a given node type.
 """
-function default_node_color(type::NodeType)
-    return if type == Observed
-        COLOR_NEUTRAL_FILL
-    elseif type == Latent
-        :gray
-    elseif type == Treatment
-        COLOR_EXPOSURE_FILL
-    elseif type == Outcome
-        COLOR_OUTCOME_FILL
-    elseif type == Instrument
-        NODE_COLOR_CONFOUNDER
-    elseif type == Confounder
-        NODE_COLOR_CONFOUNDER
-    elseif type == Mediator
-        NODE_COLOR_MEDIATOR
-    elseif type == Collider
-        :mediumpurple
-    elseif type == EffectMeasure
-        NODE_COLOR_EFFECT
-    elseif type == SwigFixed
-        NODE_COLOR_SWIG_FIXED
-    else
-        COLOR_NEUTRAL_FILL
-    end
-end
+default_node_color(type::NodeType) = _NODE_TYPE_STYLES[type].color
 
 """
     default_node_marker(type::NodeType)
 
 Return the default marker for a given node type.
 """
-function default_node_marker(type::NodeType)
-    return if type == Latent
-        :circle  # Hollow via strokewidth
-    elseif type == EffectMeasure
-        :rect
-    elseif type == SwigFixed
-        :rect
-    elseif type == Instrument
-        :diamond
-    else
-        :circle
-    end
-end
+default_node_marker(type::NodeType) = _NODE_TYPE_STYLES[type].marker
 
 """
     default_node_strokewidth(type::NodeType)
 
 Return the default stroke width for a given node type.
 """
-function default_node_strokewidth(type::NodeType)
-    return if type == Latent
-        2.0
-    elseif type == Treatment
-        TREATMENT_STROKEWIDTH
-    elseif type == Outcome
-        OUTCOME_STROKEWIDTH
-    elseif type == SwigFixed
-        2.0
-    else
-        1.0
-    end
-end
+default_node_strokewidth(type::NodeType) = _NODE_TYPE_STYLES[type].strokewidth
 
 """
     default_node_strokecolor(type::NodeType)
 
 Return the default outline colour for a given node type.
 """
-function default_node_strokecolor(type::NodeType)
-    return if type == Latent
-        :gray
-    elseif type == Treatment
-        COLOR_EXPOSURE_STROKE
-    elseif type == Outcome
-        COLOR_OUTCOME_STROKE
-    elseif type == Observed || type == SwigFixed
-        COLOR_NEUTRAL_STROKE
-    else
-        :black
-    end
-end
+default_node_strokecolor(type::NodeType) = _NODE_TYPE_STYLES[type].strokecolor
 
 """
     default_node_label_color(type::NodeType)
 
 Return the default in-node label colour for a given node type.
 """
-function default_node_label_color(type::NodeType)
-    return if type == Treatment || type == Outcome || type == Observed ||
-            type == SwigFixed || type == Latent
-        COLOR_ROLE_LABEL
-    else
-        :white
-    end
-end
+default_node_label_color(type::NodeType) = _NODE_TYPE_STYLES[type].label_color

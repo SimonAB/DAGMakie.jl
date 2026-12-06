@@ -119,4 +119,14 @@
         @test p[:node_color][][1] == :seagreen
         @test p[:edge_color][][1] == :blue
     end
+
+    @testset "dsep_axis_title plain and latex formatting" begin
+        @test dsep_axis_title(true, 1, 2, Set{Int}(); latex=false) == "X ⊥ Y | ∅"
+        @test dsep_axis_title(false, 1, 2, Set([3]); latex=false) == "¬(X ⊥ Y | Z)"
+        @test dsep_axis_title(nothing, 1, 2, Set([3, 4]); latex=false) == "X, Y | Z1, Z2"
+        @test dsep_axis_title(true, 1, 2, Set([3]); labels=["A_1", "B", "C"], latex=false) ==
+            "A_1 ⊥ B | C"
+        @test String(dsep_axis_title(true, 1, 2, Set{Int}(); latex=true)) ==
+            raw"$X \perp Y \mid \emptyset$"
+    end
 end

@@ -52,6 +52,8 @@ struct DAGEdgeState
     metadata::Dict{Symbol, Any}
 end
 
+const _DAG_QUERY_ROLES = (:exposure, :outcome, :conditioning, :latent, :intervention_preview)
+
 """
     DAGQuery(; exposure=[], outcome=[], conditioning=[], latent=[], intervention_preview=[], estimand=:total)
 

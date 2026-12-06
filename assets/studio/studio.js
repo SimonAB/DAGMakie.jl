@@ -326,30 +326,20 @@ function mountStudio(host, commands, responses) {
         const intervened = state.query?.intervention_preview || [];
         const intervenedSet = new Set(intervened);
         const hasLag = state.edges.some(e => e.type === "Directed" && e.lag != null && e.lag > 0);
-        // Per-node temporal_support (issue #6): globals / from-onset stay unsuffixed.
-        const scmNotation = (typeof DAGMakieScmNotation !== "undefined") ? DAGMakieScmNotation : null;
-        const timeIndexesId = id => {
-            const support = nodeMeta(id).temporal_support;
-            if (scmNotation) return scmNotation.timeIndexesNode(support, hasLag);
-            const raw = String(support == null ? "" : support).trim().toLowerCase();
-            if (!raw) return hasLag;
-            if (raw === "global" || raw === "from_onset" || raw.startsWith("fromonsetsupport")) return false;
-            if (raw === "pointwise") return true;
-            return hasLag;
-        };
+        // Per-node temporal_support (issue #6): scm_notation.js must load before studio.js.
+        if (typeof DAGMakieScmNotation === "undefined") {
+            throw new Error("DAGMakieScmNotation must be loaded before studio.js (see studio_js_assets()).");
+        }
+        const timeIndexesId = id =>
+            DAGMakieScmNotation.timeIndexesNode(nodeMeta(id).temporal_support, hasLag);
         const varMml = (id, lag) => {
             const lbl = name(id);
             if (!timeIndexesId(id)) return mi(lbl);
             const sub = lag && lag > 0 ? mrow(m("mi", "t"), mo("−"), m("mn", String(lag))) : m("mi", "t");
             return m("msub", mi(lbl), sub);
         };
-        const varTex = (id, lag) => {
-            const lbl = name(id);
-            if (scmNotation) return scmNotation.formatVarTex(lbl, lag, timeIndexesId(id), texVar);
-            const tv = texVar(lbl);
-            if (!timeIndexesId(id)) return tv;
-            return lag && lag > 0 ? tv + "_{t-" + lag + "}" : tv + "_{t}";
-        };
+        const varTex = (id, lag) =>
+            DAGMakieScmNotation.formatVarTex(name(id), lag, timeIndexesId(id), texVar);
         const scmEqFor = id => {
             const lbl = name(id);
             if (intervenedSet.has(id)) {
@@ -388,9 +378,7 @@ function mountStudio(host, commands, responses) {
             const lhsTimed = timeIndexesId(id);
             const uSub = lhsTimed ? mrow(mi(lbl), mo(","), m("mi", "t")) : mi(lbl);
             argMml.push(m("msub", m("mi", "U"), uSub));
-            argTex.push(scmNotation
-                ? scmNotation.formatDisturbanceTex(lbl, lhsTimed, texVar)
-                : (lhsTimed ? "U_{" + texVar(lbl) + ",t}" : "U_{" + texVar(lbl) + "}"));
+            argTex.push(DAGMakieScmNotation.formatDisturbanceTex(lbl, lhsTimed, texVar));
             return {
                 mml: mrow(varMml(id, 0), mo(":="), m("msub", m("mi", "f"), mi(lbl)), paren(listNodes(argMml))),
                 tex: varTex(id, 0) + " := f_{" + texVar(lbl) + "}(" + argTex.join(", ") + ")",

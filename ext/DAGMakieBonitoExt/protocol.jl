@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 
 const PROTOCOL_VERSION = 1
-const STUDIO_ROLES = (:exposure, :outcome, :conditioning, :latent, :intervention_preview)
 
 mutable struct StudioSession
     state::DAGState
@@ -81,7 +80,7 @@ function studio_snapshot(studio)
         edges=[(; src=e.src.value, dst=e.dst.value, type=string(e.edge_type), lag=e.lag)
                for e in semantics.edges],
         query=merge(
-            Dict{Symbol, Any}(role => [id.value for id in getproperty(state.query, role)] for role in STUDIO_ROLES),
+            Dict{Symbol, Any}(role => [id.value for id in getproperty(state.query, role)] for role in DAGMakie._DAG_QUERY_ROLES),
             Dict{Symbol, Any}(:estimand => string(state.query.estimand)),
         ),
         undo=!isempty(state.history.undo), redo=!isempty(state.history.redo),
@@ -108,18 +107,20 @@ end
 
 function wire_edge_type(message)
     kind = get(message, "type", "Directed")
-    kind == "Directed" && return Directed
-    kind == "Bidirected" && return Bidirected
+    kind isa AbstractString || throw(ArgumentError("Unknown edge type."))
+    edge_type = DAGMakie._parse_enum(EdgeType, kind)
+    edge_type in (Directed, Bidirected) && return edge_type
     throw(ArgumentError("Unknown edge type."))
 end
 
 function toggle_role(state, message)
-    role = findfirst(==(json_field(message, "role", AbstractString)), string.(STUDIO_ROLES))
+    roles_list = DAGMakie._DAG_QUERY_ROLES
+    role = findfirst(==(json_field(message, "role", AbstractString)), string.(roles_list))
     role === nothing && throw(ArgumentError("Unknown query role."))
     id = wire_id(message, "id")
-    roles = map(STUDIO_ROLES) do key
+    roles = map(roles_list) do key
         ids = getproperty(state.query, key)
-        key != STUDIO_ROLES[role] && return ids
+        key != roles_list[role] && return ids
         return id in ids ? filter(!=(id), ids) : [ids; id]
     end
     return SetQuery(DAGQuery(roles..., state.query.estimand))
@@ -129,7 +130,7 @@ function set_estimand(state, message)
     raw = json_field(message, "estimand", AbstractString)
     estimand = raw == "total" ? :total : raw == "direct" ? :direct : raw == "indirect" ? :indirect :
         throw(ArgumentError("Unknown estimand \"$raw\"."))
-    roles = map(key -> getproperty(state.query, key), STUDIO_ROLES)
+    roles = map(key -> getproperty(state.query, key), DAGMakie._DAG_QUERY_ROLES)
     return SetQuery(DAGQuery(roles..., estimand))
 end
 

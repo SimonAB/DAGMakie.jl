@@ -25,7 +25,7 @@ end
 
 _codegen_id(id::NodeID) = "DAGMakie.NodeID($(repr(id.value)))"
 
-function _codegen_dagmakie(io, state)
+function _codegen!(io, state, ::Val{:dagmakie})
     println(io, "import DAGMakie")
     println(io, "state = let state = DAGMakie.DAGState(; graph_kind=$(repr(state.semantics.graph_kind)))")
     for id in state.semantics.order
@@ -47,7 +47,7 @@ function _codegen_dagmakie(io, state)
         println(io, "    DAGMakie.apply_command!(state, DAGMakie.AddEdge(", arguments, suffix, "))")
     end
     options = String[]
-    for role in (:exposure, :outcome, :conditioning, :latent, :intervention_preview)
+    for role in _DAG_QUERY_ROLES
         ids = getproperty(state.query, role)
         isempty(ids) || push!(options, "$role=[" * join(map(_codegen_id, ids), ", ") * "]")
     end
@@ -61,7 +61,7 @@ function _codegen_dagmakie(io, state)
     println(io, "end")
 end
 
-function _codegen_causaldynamics(io, state)
+function _codegen!(io, state, ::Val{:causaldynamics})
     state.semantics.graph_kind == :dag ||
         throw(ArgumentError("CausalDynamics graph export requires graph_kind=:dag"))
     edges = state.semantics.edges
@@ -150,7 +150,7 @@ function _dag_codegen_capable(state::DAGState)
     return true
 end
 
-function _codegen_dag(io, state)
+function _codegen!(io, state, ::Val{:dag})
     _dag_codegen_capable(state) || throw(ArgumentError(
         "@dag export supports directed / bidirected structure and query roles only; use target=:dagmakie for metadata, estimands, or other edge types.",
     ))
@@ -193,6 +193,9 @@ function _codegen_dag(io, state)
     end
 end
 
+_codegen!(io, state, ::Val{T}) where {T} =
+    throw(ArgumentError("Unknown Julia export target $(repr(T))"))
+
 """
     to_julia_code(state; target=:dagmakie) -> String
 
@@ -211,14 +214,6 @@ code = to_julia_code(from_dagitty("dag { X -> Y }"); target=:dag)
 """
 function to_julia_code(state::DAGState; target::Symbol=:dagmakie)
     io = IOBuffer()
-    if target == :dag
-        _codegen_dag(io, state)
-    elseif target == :dagmakie
-        _codegen_dagmakie(io, state)
-    elseif target == :causaldynamics
-        _codegen_causaldynamics(io, state)
-    else
-        throw(ArgumentError("Unknown Julia export target $(repr(target))"))
-    end
+    _codegen!(io, state, Val(target))
     return String(take!(io))
 end

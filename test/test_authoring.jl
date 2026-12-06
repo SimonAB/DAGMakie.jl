@@ -130,11 +130,22 @@
             (e.edge_type, Set((e.src.value, e.dst.value))) for e in string_form.semantics.edges
         ) == unicode_edges
 
-        # `<->` inside a quoted node label must not be rewritten into an operator.
+        # `<->` inside `"..."` and `"""..."""` literals must not be rewritten into an operator.
         quoted = DAGMakie.@dag """
             "A <-> B" -> C
         """
         @test only(quoted.semantics.edges).src.value == "A <-> B"
+
+        triple_quoted = DAGMakie.@dag """
+            \"\"\"A <-> B\"\"\" -> C
+            C <-> D
+        """
+        @test Set((e.src.value, e.dst.value, e.edge_type) for e in triple_quoted.semantics.edges) == Set([
+            ("A <-> B", "C", Directed),
+            ("C", "D", Bidirected),
+        ])
+        @test DAGMakie._dag_rewrite_ascii_bidirected("\"\"\"X <-> Y\"\"\" <-> Z") ==
+            "\"\"\"X <-> Y\"\"\" ↔ Z"
 
         wrapped = DAGMakie.@dag """
         begin
@@ -208,6 +219,20 @@
         end
         @test contemporaneous.semantics.graph_kind === :dag
         @test all(e -> e.lag == 0, contemporaneous.semantics.edges)
+
+        timed_strings = DAGMakie.@dag begin
+            "Host H"(t) → "State S"(t)
+            "Host H"(t) → "Host H"(t+1)
+            exposure = "Host H"(t)
+            outcome = "State S"
+        end
+        @test timed_strings.semantics.graph_kind === :digraph
+        @test Set((e.src.value, e.dst.value, e.lag) for e in timed_strings.semantics.edges) == Set([
+            ("Host H", "State S", 0),
+            ("Host H", "Host H", 1),
+        ])
+        @test timed_strings.query.exposure == [NodeID("Host H")]
+        @test timed_strings.query.outcome == [NodeID("State S")]
     end
 end
 

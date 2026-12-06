@@ -1,6 +1,18 @@
 # SPDX-License-Identifier: MIT
 
-const _DAG_AUTHORING_ROLES = (:exposure, :outcome, :conditioning, :latent)
+const _DAG_AUTHORING_ROLES = Base.front(_DAG_QUERY_ROLES)
+
+struct _DagEndpoint
+    label::String
+    offset::Union{Nothing, Int}
+end
+
+struct _DagArrow
+    src::String
+    dst::String
+    lag::Union{Nothing, Int}
+    bidirected::Bool
+end
 
 """
     @dag begin … end
@@ -76,7 +88,10 @@ end
 """
 macro dag(input)
     block = _dag_authoring_input_block(input)
-    return _dag_authoring_from_block(block)
+    parsed = _parse_dag_block(block)
+    return :(_authored_dag($(QuoteNode(parsed.labels)),
+                          $(QuoteNode(parsed.arrows)),
+                          $(QuoteNode(parsed.query_roles))))
 end
 
 """Resolve `@dag` input to a `:block` expression (string form rewrites `<->`)."""
@@ -91,42 +106,12 @@ function _dag_authoring_input_block(input)
     ))
 end
 
-"""Rewrite DAGitty `<->` to Unicode `↔`, leaving contents of `"…"` literals alone."""
-function _dag_rewrite_ascii_bidirected(text::AbstractString)
-    out = IOBuffer()
-    i = firstindex(text)
-    n = ncodeunits(text)
-    while i <= n
-        c = text[i]
-        if c == '"'
-            print(out, c)
-            i = nextind(text, i)
-            while i <= n
-                ch = text[i]
-                print(out, ch)
-                if ch == '\\' && i < n
-                    i = nextind(text, i)
-                    print(out, text[i])
-                    i = nextind(text, i)
-                elseif ch == '"'
-                    i = nextind(text, i)
-                    break
-                else
-                    i = nextind(text, i)
-                end
-            end
-            continue
-        end
-        if c == '<' && startswith(SubString(text, i), "<->")
-            print(out, '↔')
-            i = nextind(text, nextind(text, nextind(text, i)))
-            continue
-        end
-        print(out, c)
-        i = nextind(text, i)
-    end
-    return String(take!(out))
-end
+const _DAG_ASCII_BIDIRECTED_RE =
+    r"\"\"\"(?:\\[\s\S]|[^\"\\]+|\"(?!\"\"))*+\"\"\"|\"(?:\\[\s\S]|[^\"\\]+)*+\"|<->"
+
+"""Rewrite DAGitty `<->` to Unicode `↔`, skipping `"…"` and `\"\"\"…\"\"\"` literals."""
+_dag_rewrite_ascii_bidirected(text::AbstractString) =
+    replace(text, _DAG_ASCII_BIDIRECTED_RE => m -> m == "<->" ? "↔" : m)
 
 """Parse a string `@dag` body into a `:block` after rewriting `<->`."""
 function _dag_authoring_block_from_string(text::AbstractString)
@@ -150,18 +135,17 @@ function _dag_authoring_block_from_string(text::AbstractString)
     return expr
 end
 
-"""Walk a `@dag` `:block` into the quoted `_authored_dag` call."""
-function _dag_authoring_from_block(block)
+"""Parse a `@dag` `:block` into the typed IR `(; labels, arrows, query_roles)`."""
+function _parse_dag_block(block)
     Meta.isexpr(block, :block) || throw(ArgumentError("@dag expects a begin … end block."))
     labels = String[]
     declared = Set{String}()
-    # (src, dst, lag, bidirected)
-    arrows = Tuple{String,String,Union{Nothing,Int},Bool}[]
-    roles = Dict{Symbol,Tuple}()
+    arrows = _DagArrow[]
+    roles = Dict{Symbol, Tuple}()
 
     for statement in block.args
         statement isa LineNumberNode && continue
-        if statement isa Union{Symbol,String} || _dag_authoring_is_timed_call(statement)
+        if statement isa Union{Symbol, AbstractString} || _dag_authoring_is_timed_call(statement)
             label = _dag_authoring_endpoint(statement).label
             label in declared && throw(ArgumentError("Duplicate node declaration $(repr(label))."))
             push!(declared, label)
@@ -195,62 +179,51 @@ function _dag_authoring_from_block(block)
     query_roles = NamedTuple{_DAG_AUTHORING_ROLES}(
         Tuple(get(roles, role, ()) for role in _DAG_AUTHORING_ROLES),
     )
-    return :(_authored_dag($(QuoteNode(Tuple(unique!(labels)))),
-                          $(QuoteNode(Tuple(arrows))), $(QuoteNode(query_roles))))
+    return (; labels = Tuple(unique!(labels)), arrows = Tuple(arrows), query_roles)
 end
 
 function _dag_authoring_label(value)
-    value isa Union{Symbol,String} ||
+    value isa Union{Symbol, AbstractString} ||
         throw(ArgumentError("A @dag node name must be a bare name or literal string."))
     return _validate_label(String(value))
 end
 
-function _dag_authoring_is_time_expr(expr)
-    expr === :t && return true
-    return Meta.isexpr(expr, :call, 3) &&
-        expr.args[1] in (:+, :-) &&
-        expr.args[2] === :t &&
-        expr.args[3] isa Integer
-end
-
-_dag_authoring_is_timed_call(expr) =
-    Meta.isexpr(expr, :call, 2) && expr.args[1] isa Symbol &&
-    _dag_authoring_is_time_expr(expr.args[2])
-
 function _dag_authoring_time_offset(expr)
     expr === :t && return 0
-    if Meta.isexpr(expr, :call, 3) && expr.args[2] === :t && expr.args[3] isa Integer
-        op = expr.args[1]
+    if Meta.isexpr(expr, :call, 3) && expr.args[1] in (:+, :-) &&
+            expr.args[2] === :t && expr.args[3] isa Integer && !(expr.args[3] isa Bool)
         step = Int(expr.args[3])
         step >= 0 || throw(ArgumentError(
             "A @dag time offset must use a non-negative integer literal, got $(repr(expr)).",
         ))
-        op === :+ && return step
-        op === :- && return -step
+        return expr.args[1] === :+ ? step : -step
     end
-    throw(ArgumentError(
-        "A @dag time index must be `t`, `t+k`, or `t-k` with integer literal k, got $(repr(expr)).",
-    ))
+    return nothing
 end
 
-"""Parse a bare name, string, or timed call `Name(t±k)` into label and offset."""
+_dag_authoring_is_timed_call(expr) =
+    Meta.isexpr(expr, :call, 2) &&
+    expr.args[1] isa Union{Symbol, AbstractString} &&
+    _dag_authoring_time_offset(expr.args[2]) !== nothing
+
+"""Parse a bare name, string, or timed call `Name(t±k)` into a `_DagEndpoint`."""
 function _dag_authoring_endpoint(expr)
-    if expr isa Union{Symbol,String}
-        return (; label=_dag_authoring_label(expr), offset=nothing)
+    if expr isa Union{Symbol, AbstractString}
+        return _DagEndpoint(_dag_authoring_label(expr), nothing)
     end
-    if _dag_authoring_is_timed_call(expr)
-        name, time = expr.args
-        return (; label=_dag_authoring_label(name), offset=_dag_authoring_time_offset(time))
+    if Meta.isexpr(expr, :call, 2) && expr.args[1] isa Union{Symbol, AbstractString}
+        offset = _dag_authoring_time_offset(expr.args[2])
+        offset !== nothing && return _DagEndpoint(_dag_authoring_label(expr.args[1]), offset)
     end
     throw(ArgumentError(
         "A @dag endpoint must be a bare name, literal string, or timed form such as `H(t)` / `H(t+1)` (invalid endpoint).",
     ))
 end
 
-function _dag_authoring_edge(source, target)
+function _dag_authoring_edge(source::_DagEndpoint, target::_DagEndpoint)
     timed = source.offset !== nothing || target.offset !== nothing
     if !timed
-        return (source.label, target.label, nothing, false)
+        return _DagArrow(source.label, target.label, nothing, false)
     end
     source.offset !== nothing && target.offset !== nothing || throw(ArgumentError(
         "Time-indexed @dag arrows cannot mix bare names with timed endpoints.",
@@ -259,50 +232,46 @@ function _dag_authoring_edge(source, target)
     lag >= 0 || throw(ArgumentError(
         "A @dag time-indexed arrow must not run backwards in time (got lag $lag).",
     ))
-    return (source.label, target.label, lag, false)
+    return _DagArrow(source.label, target.label, lag, false)
 end
 
-function _dag_authoring_bidirected_edge(source, target)
+function _dag_authoring_bidirected_edge(source::_DagEndpoint, target::_DagEndpoint)
     (source.offset === nothing && target.offset === nothing) || throw(ArgumentError(
         "Bidirected @dag edges cannot be time-indexed (no lag on ↔).",
     ))
     source.label == target.label && throw(ArgumentError(
         "A bidirected @dag edge cannot connect a node to itself.",
     ))
-    return (source.label, target.label, nothing, true)
+    return _DagArrow(source.label, target.label, nothing, true)
 end
 
 const _DAG_AUTHORING_BIDIRECTED_OPS = (:(↔), :(<-->))
 
-_dag_authoring_is_bidirected_op(expr) =
-    Meta.isexpr(expr, :call, 3) && expr.args[1] in _DAG_AUTHORING_BIDIRECTED_OPS
+function _dag_authoring_bidirected_pair(expr)
+    Meta.isexpr(expr, :call, 3) || return nothing
+    op = expr.args[1]
+    if op in _DAG_AUTHORING_BIDIRECTED_OPS
+        return (expr.args[2], expr.args[3], "`X ↔ Y` or `X <--> Y`")
+    elseif op === :bidirected
+        return (expr.args[2], expr.args[3], "`bidirected(X, Y)`")
+    end
+    return nothing
+end
+
+_dag_authoring_is_bidirected(expr) = _dag_authoring_bidirected_pair(expr) !== nothing
 
 _dag_authoring_is_nested_edge(expr) =
-    _dag_authoring_arrow(expr) !== nothing ||
-    _dag_authoring_bidirected_call(expr) !== nothing ||
-    _dag_authoring_is_bidirected_op(expr)
+    _dag_authoring_arrow(expr) !== nothing || _dag_authoring_is_bidirected(expr)
 
 """Return `(left, right)` endpoints for a binary bidirected statement, or `nothing`."""
 function _dag_authoring_bidirected(statement)
-    if _dag_authoring_is_bidirected_op(statement)
-        left, right = statement.args[2], statement.args[3]
-        (_dag_authoring_is_nested_edge(left) || _dag_authoring_is_nested_edge(right)) &&
-            throw(ArgumentError(
-                "Bidirected @dag edges must be binary (`X ↔ Y` or `X <--> Y`), not mixed chains.",
-            ))
-        return (_dag_authoring_endpoint(left), _dag_authoring_endpoint(right))
-    end
-    ascii = _dag_authoring_bidirected_call(statement)
-    ascii === nothing && return nothing
-    left, right = ascii
+    pair = _dag_authoring_bidirected_pair(statement)
+    pair === nothing && return nothing
+    left, right, form = pair
     (_dag_authoring_is_nested_edge(left) || _dag_authoring_is_nested_edge(right)) &&
-        throw(ArgumentError("Bidirected @dag edges must be binary (`bidirected(X, Y)`), not mixed chains."))
+        throw(ArgumentError("Bidirected @dag edges must be binary ($form), not mixed chains."))
     return (_dag_authoring_endpoint(left), _dag_authoring_endpoint(right))
 end
-
-_dag_authoring_bidirected_call(expr) =
-    Meta.isexpr(expr, :call, 3) && expr.args[1] === :bidirected ?
-        (expr.args[2], expr.args[3]) : nothing
 
 function _dag_authoring_arrow(expr)
     if Meta.isexpr(expr, :call, 3) && expr.args[1] === :→
@@ -318,19 +287,13 @@ function _dag_authoring_arrow(expr)
 end
 
 function _dag_authoring_chain(statement)
-    endpoints = NamedTuple{(:label, :offset),Tuple{String,Union{Nothing,Int}}}[]
+    endpoints = _DagEndpoint[]
     arrow = _dag_authoring_arrow(statement)
     while arrow !== nothing
         source, target = arrow
-        (_dag_authoring_bidirected_call(source) === nothing &&
-            !_dag_authoring_is_bidirected_op(source)) ||
+        (_dag_authoring_is_bidirected(source) || _dag_authoring_is_bidirected(target)) &&
             throw(ArgumentError("Directed @dag chains cannot include bidirected edges (↔ / <-->)."))
         push!(endpoints, _dag_authoring_endpoint(source))
-        if _dag_authoring_is_bidirected_op(target)
-            throw(ArgumentError("Directed @dag chains cannot include bidirected edges (↔ / <-->)."))
-        end
-        _dag_authoring_bidirected_call(target) === nothing ||
-            throw(ArgumentError("Directed @dag chains cannot include bidirected edges (↔ / <-->)."))
         next = _dag_authoring_arrow(target)
         if next === nothing
             push!(endpoints, _dag_authoring_endpoint(target))
@@ -344,19 +307,19 @@ function _dag_authoring_chain(statement)
 end
 
 function _authored_dag(labels, arrows, query_roles)
-    needs_digraph = any(((_, _, lag, _),) -> something(lag, 0) > 0, arrows)
+    needs_digraph = any(arrow -> something(arrow.lag, 0) > 0, arrows)
     state = DAGState(; graph_kind=needs_digraph ? :digraph : :dag)
     for label in labels
         apply_command!(state, AddNode(NodeID(label), label))
     end
-    for (source, target, lag, bidirected) in arrows
-        if bidirected
+    for arrow in arrows
+        if arrow.bidirected
             apply_command!(
                 state,
-                AddEdge(NodeID(source), NodeID(target); edge_type=Bidirected),
+                AddEdge(NodeID(arrow.src), NodeID(arrow.dst); edge_type=Bidirected),
             )
         else
-            apply_command!(state, AddEdge(NodeID(source), NodeID(target); lag=lag))
+            apply_command!(state, AddEdge(NodeID(arrow.src), NodeID(arrow.dst); lag=arrow.lag))
         end
     end
     roles = map(names -> NodeID[NodeID(name) for name in names], query_roles)
