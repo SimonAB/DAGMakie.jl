@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.4.7 - 2026-12-06
+
+### Changed
+
+- Unified `@dag` block parsing into a typed internal IR (`_DagEndpoint`,
+  `_DagArrow`, `_parse_dag_block`), removing `Core.eval` from `from_julia_code`,
+  supporting timed string endpoints (`"H"(t)`), and replacing the manual byte
+  scanner for `<->` with a literal-aware regex (handling `"""..."""`).
+- Centralised `_parse_enum`, `_DAG_QUERY_ROLES`, and `_NODE_TYPE_STYLES`; switched
+  `to_julia_code` and `dsep_axis_title` to `Val` dispatch; split `to_tldraw` and
+  `from_tldraw` into focused helpers with `_supports_julia_literal` dispatch.
+- Exposed `studio_js_assets()` from `DAGMakieBonitoExt` and removed the duplicated
+  `scmNotation` fallback from `assets/studio/studio.js`.
+
 ## 0.4.6 - 2026-12-06
 
 ### Fixed
