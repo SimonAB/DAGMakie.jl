@@ -7,11 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.4.6 - 2026-12-06
+
 ### Fixed
 
 - Studio rolled-SCM MathML / LaTeX now respects each node's `temporal_support`:
   global and from-onset attributes stay unsuffixed even when the graph has
   lagged edges; pointwise parents keep edge-specific lags (#6).
+- Documenter CI: include exported CausalWorkbench role colour constants
+  (`COLOR_*`) in the manual.
 
 ## 0.4.5 - 2026-12-06
 
