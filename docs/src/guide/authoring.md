@@ -89,6 +89,15 @@ can read from the same state. Current values and software defaults are distinct
 from a history of how the model was authored. Existing `DAGState` values do not
 retain complete declaration provenance; inspection must not reconstruct it.
 
+### Julia Graph code
+
+[`to_julia_code`](@ref) with `target=:dag` reprints an editable state as the same
+`@dag begin … end` surface (structure and query roles), then [`MoveNode`](@ref)
+lines for canvas layout — layout stays outside the declaration language, as in
+lecture demos. Graph Studio’s Julia panel uses that target when it can, and
+falls back to `target=:dagmakie` (`AddNode` / `AddEdge` commands) for metadata,
+estimands, or other edge types. [`from_julia_code`](@ref) reads both forms.
+
 ### DAGitty
 
 [`from_dagitty`](@ref) and [`to_dagitty`](@ref) exchange the causal graph using

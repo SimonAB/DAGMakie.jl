@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.4.5 - 2026-12-06
+
+### Added
+
+- `to_julia_code(...; target=:dag)` emits a readable `@dag begin … end` script
+  (structure and query roles) followed by `MoveNode` lines for canvas layout.
+  Graph Studio’s Julia Graph panel prefers this target and falls back to the
+  command API (`:dagmakie`) when the graph needs metadata, estimands, or
+  unsupported edge types. Positions stay outside `@dag`, matching lecture demos.
+- `from_julia_code` accepts the `@dag` (+ optional `MoveNode`) export and the
+  command script.
+
 ## 0.4.4 - 2026-12-05
 
 ### Changed

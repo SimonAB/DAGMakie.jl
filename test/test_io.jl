@@ -180,3 +180,46 @@ end
     apply_command!(rolled, SetQuery(DAGQuery(; intervention_preview=[id])))
     @test to_julia_code(from_julia_code(to_julia_code(rolled))) == to_julia_code(rolled)
 end
+
+@testset "@dag Julia export" begin
+    state = from_dagitty("dag { X [exposure]; Y [outcome]; Z [a]; X -> Y; Z -> X; Z -> Y; X <-> Y }")
+    code = to_julia_code(state; target=:dag)
+    @test occursin("@dag begin", code)
+    @test occursin("X → Y", code)
+    @test occursin("X ↔ Y", code)
+    @test occursin("exposure = X", code)
+    @test occursin("outcome = Y", code)
+    @test occursin("conditioning = Z", code)
+    @test occursin("MoveNode(NodeID(\"X\")", code)
+    @test !occursin("AddNode", code)
+    restored = from_julia_code(code)
+    @test restored.query.exposure == [NodeID("X")]
+    @test restored.query.outcome == [NodeID("Y")]
+    @test restored.query.conditioning == [NodeID("Z")]
+    @test count(e -> e.edge_type == Directed, restored.semantics.edges) == 3
+    @test count(e -> e.edge_type == Bidirected, restored.semantics.edges) == 1
+    @test restored.layout[NodeID("X")] == state.layout[NodeID("X")]
+    @test to_julia_code(restored; target=:dag) == code
+
+    timed = @dag begin
+        H(t) → S(t)
+        H(t) → H(t+1)
+        exposure = H
+        outcome = S
+    end
+    apply_command!(timed, MoveNode(NodeID("H"), (1.0, 2.0)))
+    apply_command!(timed, MoveNode(NodeID("S"), (3.0, 2.0)))
+    timed_code = to_julia_code(timed; target=:dag)
+    @test occursin("H(t) → S(t)", timed_code)
+    @test occursin("H(t) → H(t+1)", timed_code)
+    @test occursin("MoveNode(NodeID(\"H\"), (1.0, 2.0))", timed_code)
+    timed_restored = from_julia_code(timed_code)
+    @test timed_restored.semantics.graph_kind === :digraph
+    @test timed_restored.layout[NodeID("H")] == (1.0, 2.0)
+
+    rich = deepcopy(state)
+    apply_command!(rich, AddNode(NodeID("meta"), "meta";
+        metadata=Dict(:note => "x")))
+    @test_throws ArgumentError to_julia_code(rich; target=:dag)
+    @test occursin("AddNode", to_julia_code(rich; target=:dagmakie))
+end

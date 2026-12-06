@@ -103,26 +103,117 @@ function _codegen_causaldynamics(io, state)
     println(io, "graph")
 end
 
+"""Prefer a bare Julia name when the label is a safe identifier; otherwise quote it."""
+function _dag_codegen_name(label::AbstractString)
+    if Base.isidentifier(label)
+        parsed = Meta.parse(label; raise=false)
+        if parsed isa Symbol && string(parsed) == label
+            return label
+        end
+    end
+    return repr(String(label))
+end
+
+_dag_codegen_name(id::NodeID) = _dag_codegen_name(id.value)
+
+"""Emit a `@dag` endpoint, using timed form when `lag` is set."""
+function _dag_codegen_endpoint(id::NodeID, lag, which::Symbol)
+    name = _dag_codegen_name(id)
+    lag === nothing && return name
+    which === :source && return "$name(t)"
+    lag == 0 && return "$name(t)"
+    lag > 0 || throw(ArgumentError("@dag export requires a non-negative lag, got $lag"))
+    return "$name(t+$lag)"
+end
+
+"""True when structure and roles fit the `@dag` declaration language."""
+function _dag_codegen_capable(state::DAGState)
+    for edge in state.semantics.edges
+        edge.edge_type in (Directed, Bidirected) || return false
+        edge.edge_type == Bidirected && edge.lag !== nothing && return false
+        isempty(edge.metadata) || return false
+    end
+    for id in state.semantics.order
+        node = state.semantics.nodes[id]
+        node.label == id.value || return false
+        isempty(node.metadata) || return false
+        # Latent display type is fine when the latent query role also lists the node;
+        # other specialised display types need the command API.
+        if node.node_type === Latent
+            id in state.query.latent || return false
+        elseif node.node_type !== Observed
+            return false
+        end
+    end
+    isempty(state.query.intervention_preview) || return false
+    state.query.estimand === :total || return false
+    return true
+end
+
+function _codegen_dag(io, state)
+    _dag_codegen_capable(state) || throw(ArgumentError(
+        "@dag export supports directed / bidirected structure and query roles only; use target=:dagmakie for metadata, estimands, or other edge types.",
+    ))
+    println(io, "using DAGMakie")
+    println(io)
+    println(io, "state = @dag begin")
+    touched = Set{String}()
+    for edge in state.semantics.edges
+        src = _dag_codegen_endpoint(edge.src, edge.lag, :source)
+        dst = _dag_codegen_endpoint(edge.dst, edge.lag, :target)
+        if edge.edge_type == Bidirected
+            println(io, "    $src ↔ $dst")
+        else
+            println(io, "    $src → $dst")
+        end
+        push!(touched, edge.src.value, edge.dst.value)
+    end
+    for id in state.semantics.order
+        id.value in touched && continue
+        println(io, "    $(_dag_codegen_name(id))")
+    end
+    for role in _DAG_AUTHORING_ROLES
+        ids = getproperty(state.query, role)
+        isempty(ids) && continue
+        if length(ids) == 1
+            println(io, "    $role = $(_dag_codegen_name(only(ids)))")
+        else
+            names = join(_dag_codegen_name.(ids), ", ")
+            println(io, "    $role = ($names)")
+        end
+    end
+    println(io, "end")
+    # Layout stays outside `@dag`: same pattern as lecture demos (structure, then MoveNode).
+    if !isempty(state.semantics.order)
+        println(io)
+        for id in state.semantics.order
+            position = _julia_literal(state.layout[id])
+            println(io, "apply_command!(state, MoveNode(NodeID(", repr(id.value), "), ", position, "))")
+        end
+    end
+end
+
 """
     to_julia_code(state; target=:dagmakie) -> String
 
-Generate Julia source for the current graph. The `:dagmakie` script reconstructs
-the editable state using validated commands and starts a new undo history.
-Metadata may contain scalar Julia literals, tuples, vectors and symbol-keyed
-dictionaries.
+Generate Julia source for the current graph.
 
-The `:causaldynamics` script returns a static `CausalGraph`. It represents each
-bidirected edge as its own latent common parent and records query roles as graph
-properties. The script describes the graph and positions, with optional
-mechanisms, arbitrary metadata and intervention previews left in the source state.
+- `:dag` — readable [`@dag`](@ref) block (structure and query roles), followed by
+  [`MoveNode`](@ref) lines for canvas layout. Preferred for teaching and the Graph
+  Studio code panel when the graph fits that language.
+- `:dagmakie` — validated command script (`AddNode` / `AddEdge` / `SetQuery`) that
+  round-trips positions, metadata, estimands and specialised display types.
+- `:causaldynamics` — static `CausalGraph` (bidirected edges become latent parents).
 
 ```julia
-code = to_julia_code(from_dagitty("dag { X -> Y }"))
+code = to_julia_code(from_dagitty("dag { X -> Y }"); target=:dag)
 ```
 """
 function to_julia_code(state::DAGState; target::Symbol=:dagmakie)
     io = IOBuffer()
-    if target == :dagmakie
+    if target == :dag
+        _codegen_dag(io, state)
+    elseif target == :dagmakie
         _codegen_dagmakie(io, state)
     elseif target == :causaldynamics
         _codegen_causaldynamics(io, state)

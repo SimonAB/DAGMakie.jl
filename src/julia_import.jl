@@ -19,6 +19,17 @@ function _julia_call(expression, allowed)
     return member.value, arguments
 end
 
+"""Like [`_julia_call`](@ref), but also accepts bare names after `using DAGMakie`."""
+function _julia_call_name(expression, allowed)
+    Meta.isexpr(expression, :call) || _julia_import_error()
+    callee, arguments... = expression.args
+    if callee isa Symbol
+        callee in allowed || _julia_import_error()
+        return callee, arguments
+    end
+    return _julia_call(expression, allowed)
+end
+
 const _JULIA_IMPORT_NUMBERS = (
     Int8, Int16, Int32, Int64, Int128, UInt8, UInt16, UInt32, UInt64, UInt128,
     Float16, Float32, Float64,
@@ -72,6 +83,10 @@ function _read_julia_literal(value)
     if haskey(_JULIA_IMPORT_NUMBER_TYPES, callee) && argument isa Real
         return _JULIA_IMPORT_NUMBER_TYPES[callee](argument)
     end
+    if callee === :NodeID
+        argument isa String || _julia_import_error()
+        return NodeID(argument)
+    end
     _julia_call(value, (:NodeID,))
     return NodeID(argument)
 end
@@ -94,9 +109,62 @@ function _construct_julia(expression, name, constructor)
     return constructor(positional...; keywords...)
 end
 
-function _read_julia_state(text)
-    top = Meta.parseall(text)
-    code = filter(node -> !(node isa LineNumberNode), top.args)
+"""True when the parsed top-level form is a `using`/`import` of DAGMakie only."""
+function _julia_import_uses_dagmakie(expression)
+    if Meta.isexpr(expression, :using, 1) || Meta.isexpr(expression, :import, 1)
+        return isequal(only(expression.args), Expr(:., :DAGMakie))
+    end
+    return false
+end
+
+"""Parse `apply_command!(state, MoveNode(NodeID(\"X\"), (x, y)))` (bare or qualified)."""
+function _read_julia_move_command(expression)
+    _, arguments = _julia_call_name(expression, (:apply_command!,))
+    length(arguments) == 2 && first(arguments) === :state || _julia_import_error()
+    _, fields = _julia_call_name(last(arguments), (:MoveNode,))
+    positional, keywords = _read_julia_arguments(collect(fields))
+    isempty(keywords) || _julia_import_error()
+    length(positional) == 2 || _julia_import_error()
+    id, position = positional
+    id isa NodeID || _julia_import_error()
+    position isa Tuple && length(position) == 2 || _julia_import_error()
+    all(x -> x isa Real, position) || _julia_import_error()
+    return MoveNode(id, (Float64(position[1]), Float64(position[2])))
+end
+
+"""Read a `state = @dag begin … end` export, optionally followed by `MoveNode` layout lines."""
+function _read_julia_dag_state(code)
+    length(code) >= 2 || _julia_import_error()
+    _julia_import_uses_dagmakie(first(code)) || _julia_import_error()
+    name, expression = _julia_args(code[2], :(=), 2)
+    name === :state || _julia_import_error()
+    Meta.isexpr(expression, :macrocall) || _julia_import_error()
+    macro_name = expression.args[1]
+    macro_ok = macro_name === Symbol("@dag") ||
+        (macro_name isa GlobalRef && macro_name.name === Symbol("@dag")) ||
+        (Meta.isexpr(macro_name, :., 2) &&
+            macro_name.args[1] === :DAGMakie &&
+            macro_name.args[2] isa QuoteNode &&
+            macro_name.args[2].value === Symbol("@dag"))
+    macro_ok || _julia_import_error()
+    # macrocall args: name, LineNumberNode, body…
+    length(expression.args) >= 3 || _julia_import_error()
+    body = expression.args[end]
+    block = try
+        _dag_authoring_input_block(body)
+    catch err
+        err isa ArgumentError || rethrow()
+        _julia_import_error()
+    end
+    state = Core.eval(@__MODULE__, _dag_authoring_from_block(block))
+    for statement in @view code[3:end]
+        apply_command!(state, _read_julia_move_command(statement))
+    end
+    empty!(state.history.undo)
+    return state
+end
+
+function _read_julia_command_state(code)
     length(code) == 2 && isequal(first(code), Expr(:import, Expr(:., :DAGMakie))) ||
         _julia_import_error()
     name, expression = _julia_args(last(code), :(=), 2)
@@ -136,15 +204,29 @@ function _read_julia_state(text)
     return state
 end
 
+function _read_julia_state(text)
+    top = Meta.parseall(text)
+    code = filter(node -> !(node isa LineNumberNode), top.args)
+    isempty(code) && _julia_import_error()
+    # Prefer the readable `@dag` (+ optional MoveNode) export when that is pasted.
+    if length(code) >= 2 && Meta.isexpr(code[2], :(=), 2) &&
+            Meta.isexpr(code[2].args[2], :macrocall)
+        return _read_julia_dag_state(code)
+    end
+    return _read_julia_command_state(code)
+end
+
 """
     from_julia_code(text) -> DAGState
 
-Read the editable DAGMakie target of [`to_julia_code`](@ref) as validated graph
-commands. The reader accepts literal node, edge and query declarations in that
-format. A new graph is returned with an empty undo history.
+Read Julia source from [`to_julia_code`](@ref). Accepts the command script
+(`target=:dagmakie`) and the readable `@dag` export (`target=:dag`), including an
+optional trailing [`MoveNode`](@ref) layout block. Both paths use the restricted
+declaration / literal readers — browser text is never evaluated as arbitrary
+Julia. A new graph is returned with an empty undo history.
 
 ```julia
-state = from_julia_code(to_julia_code(from_dagitty("dag { X -> Y }")))
+state = from_julia_code(to_julia_code(from_dagitty("dag { X -> Y }"); target=:dag))
 ```
 """
 function from_julia_code(text::AbstractString)
