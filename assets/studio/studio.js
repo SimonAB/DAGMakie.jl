@@ -321,18 +321,33 @@ function mountStudio(host, commands, responses) {
         };
 
         const name = id => state.nodes.find(node => node.id === id)?.label || id;
+        const nodeMeta = id => state.nodes.find(node => node.id === id)?.metadata || {};
         const latentSet = new Set(state.query?.latent || []);
         const intervened = state.query?.intervention_preview || [];
         const intervenedSet = new Set(intervened);
         const hasLag = state.edges.some(e => e.type === "Directed" && e.lag != null && e.lag > 0);
-        const varMml = (lbl, lag) => {
-            if (!hasLag) return mi(lbl);
+        // Per-node temporal_support (issue #6): globals / from-onset stay unsuffixed.
+        const scmNotation = (typeof DAGMakieScmNotation !== "undefined") ? DAGMakieScmNotation : null;
+        const timeIndexesId = id => {
+            const support = nodeMeta(id).temporal_support;
+            if (scmNotation) return scmNotation.timeIndexesNode(support, hasLag);
+            const raw = String(support == null ? "" : support).trim().toLowerCase();
+            if (!raw) return hasLag;
+            if (raw === "global" || raw === "from_onset" || raw.startsWith("fromonsetsupport")) return false;
+            if (raw === "pointwise") return true;
+            return hasLag;
+        };
+        const varMml = (id, lag) => {
+            const lbl = name(id);
+            if (!timeIndexesId(id)) return mi(lbl);
             const sub = lag && lag > 0 ? mrow(m("mi", "t"), mo("−"), m("mn", String(lag))) : m("mi", "t");
             return m("msub", mi(lbl), sub);
         };
-        const varTex = (lbl, lag) => {
+        const varTex = (id, lag) => {
+            const lbl = name(id);
+            if (scmNotation) return scmNotation.formatVarTex(lbl, lag, timeIndexesId(id), texVar);
             const tv = texVar(lbl);
-            if (!hasLag) return tv;
+            if (!timeIndexesId(id)) return tv;
             return lag && lag > 0 ? tv + "_{t-" + lag + "}" : tv + "_{t}";
         };
         const scmEqFor = id => {
@@ -340,8 +355,8 @@ function mountStudio(host, commands, responses) {
             if (intervenedSet.has(id)) {
                 const rhsLbl = lowerVal(lbl);
                 return {
-                    mml: mrow(varMml(lbl, 0), mo(":="), mi(rhsLbl)),
-                    tex: varTex(lbl, 0) + " := " + texVar(rhsLbl),
+                    mml: mrow(varMml(id, 0), mo(":="), mi(rhsLbl)),
+                    tex: varTex(id, 0) + " := " + texVar(rhsLbl),
                 };
             }
             const argMml = [];
@@ -353,9 +368,9 @@ function mountStudio(host, commands, responses) {
                     const key = edge.src + "@" + lag;
                     if (seenParents.has(key)) continue;
                     seenParents.add(key);
-                    const plbl = name(edge.src);
-                    argMml.push(varMml(plbl, lag));
-                    argTex.push(varTex(plbl, lag));
+                    // Parent time index follows the parent's support, not a graph-wide flag.
+                    argMml.push(varMml(edge.src, lag));
+                    argTex.push(varTex(edge.src, lag));
                 }
             }
             const seenBi = new Set();
@@ -370,12 +385,15 @@ function mountStudio(host, commands, responses) {
                     argTex.push("U_{" + pair.map(texVar).join(",") + "}");
                 }
             }
-            const uSub = hasLag ? mrow(mi(lbl), mo(","), m("mi", "t")) : mi(lbl);
+            const lhsTimed = timeIndexesId(id);
+            const uSub = lhsTimed ? mrow(mi(lbl), mo(","), m("mi", "t")) : mi(lbl);
             argMml.push(m("msub", m("mi", "U"), uSub));
-            argTex.push(hasLag ? "U_{" + texVar(lbl) + ",t}" : "U_{" + texVar(lbl) + "}");
+            argTex.push(scmNotation
+                ? scmNotation.formatDisturbanceTex(lbl, lhsTimed, texVar)
+                : (lhsTimed ? "U_{" + texVar(lbl) + ",t}" : "U_{" + texVar(lbl) + "}"));
             return {
-                mml: mrow(varMml(lbl, 0), mo(":="), m("msub", m("mi", "f"), mi(lbl)), paren(listNodes(argMml))),
-                tex: varTex(lbl, 0) + " := f_{" + texVar(lbl) + "}(" + argTex.join(", ") + ")",
+                mml: mrow(varMml(id, 0), mo(":="), m("msub", m("mi", "f"), mi(lbl)), paren(listNodes(argMml))),
+                tex: varTex(id, 0) + " := f_{" + texVar(lbl) + "}(" + argTex.join(", ") + ")",
             };
         };
 

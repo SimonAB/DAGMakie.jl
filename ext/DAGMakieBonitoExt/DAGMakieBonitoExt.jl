@@ -19,7 +19,11 @@ function studio_observables(session, seed)
 end
 
 function studio_app(initial::DAGState; panels = Function[], title::AbstractString = "Causal DAG Studio")
-    script = Bonito.JSCode([Bonito.JSString(read(joinpath(ASSETS, "studio.js"), String))])
+    # scm_notation.js first: pure helpers for rolled-SCM time indexing (issue #6).
+    script = Bonito.JSCode([Bonito.JSString(
+        read(joinpath(ASSETS, "scm_notation.js"), String) * "\n" *
+        read(joinpath(ASSETS, "studio.js"), String),
+    )])
     style = read(joinpath(ASSETS, "studio.css"), String)
     seed = deepcopy(initial)
     return App(; title = String(title)) do session

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Studio rolled-SCM MathML / LaTeX now respects each node's `temporal_support`:
+  global and from-onset attributes stay unsuffixed even when the graph has
+  lagged edges; pointwise parents keep edge-specific lags (#6).
+
 ## 0.4.5 - 2026-12-06
 
 ### Added

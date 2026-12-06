@@ -57,3 +57,21 @@ import Bonito, CairoMakie, CausalInference
     close(session)
     @test isempty(Bonito.Observables.listeners(commands))
 end
+
+@testset "Studio SCM temporal support snapshot (#6)" begin
+    ext = Base.get_extension(DAGMakie, :DAGMakieBonitoExt)
+    @test ext !== nothing
+    mixed = DAGState(; graph_kind=:digraph)
+    apply_command!(mixed, AddNode(NodeID("A"), "Assignment";
+        metadata=Dict(:temporal_support => :global, :value_representation => :attribute)))
+    apply_command!(mixed, AddNode(NodeID("X"), "State";
+        metadata=Dict(:temporal_support => :pointwise)))
+    apply_command!(mixed, AddEdge(NodeID("A"), NodeID("X")))
+    apply_command!(mixed, AddEdge(NodeID("X"), NodeID("X"); lag=1))
+    studio = ext.StudioSession(mixed)
+    snap = ext.studio_snapshot(studio)
+    by_id = Dict(n.id => n for n in snap.nodes)
+    @test by_id["A"].metadata["temporal_support"] == "global"
+    @test by_id["X"].metadata["temporal_support"] == "pointwise"
+    @test any(e -> e.src == "X" && e.dst == "X" && e.lag == 1, snap.edges)
+end

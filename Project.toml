@@ -49,10 +49,11 @@ orcid = "0000-0002-4949-1117"
 
 [extras]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+Bonito = "824d6782-a2ef-11e9-3a09-e5662e0c26f8"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 CausalInference = "8e462317-f959-576b-b3c1-403f26cec956"
 Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Test", "CairoMakie", "CausalInference", "Aqua", "Logging"]
+test = ["Test", "Bonito", "CairoMakie", "CausalInference", "Aqua", "Logging"]
