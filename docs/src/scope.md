@@ -11,7 +11,8 @@ and the shared
 
 | Package | Role | Boundary with DAGMakie |
 |---------|------|------------------------|
-| **DAGMakie.jl** (this package) | Causal diagram state and editing, import and export, figures, layouts, themes, and edge routing | Core depends only on `Graphs`, `Makie`, `GraphMakie`, `NetworkLayout`, and `Reexport` |
+| **DAGMakie.jl** (this package) | Causal diagram state and editing, import and export, figures, layouts, themes, edge routing, and base browser studio (`dag_studio`) | Core depends only on `Graphs`, `Makie`, `GraphMakie`, `NetworkLayout`, and `Reexport` |
+| [CausalWorkbench.jl](https://simonab.github.io/CausalWorkbench.jl/dev/) | Interactive browser workbench extending `dag_studio(...)` with temporal unrolling, executable dynamics, data falsification, certified LMTP, Quarto widgets, Tailscale rooms, and MCP | Mounts `DAGMakie`'s `DAGState` and SVG studio; keeps dynamical/estimation dependencies out of `DAGMakie` |
 | [CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/) | Structural graphs, `identify` certificates, `TemporalUnrolling`, SCM/CDM simulation | Optional certificate adapter for editable graphs. Supplies temporal plots via its own DAGMakie extension |
 | [CausalInference.jl](https://github.com/mschauer/CausalInference.jl) | d-separation and adjustment-set search | Optional adapter for editable graph queries and highlighting |
 | [CausalTargeted.jl](https://simonab.github.io/CausalTargeted.jl/dev/) / [CausalMediation.jl](https://simonab.github.io/CausalMediation.jl/dev/) | LMTP, Super Learner, Bayesian g-computation, and mediation EIF estimation | Out of scope here; stress notebooks call `dagplot` for figures only |

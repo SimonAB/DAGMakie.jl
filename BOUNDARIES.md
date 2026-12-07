@@ -15,6 +15,12 @@
 - Optional Bonito SVG studio and CausalInference / CausalDynamics adapters, as
   specified in the [Causal Workbench RFC](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/CAUSAL_WORKBENCH_RFC.md)
 
+### CausalWorkbench.jl
+
+- Interactive browser workbench extending `DAGMakie.dag_studio(...)` via multiple dispatch
+- Mounts `DAGMakie`'s `DAGState` and SVG studio alongside temporal unrolling, executable shared-`U` simulation, data falsification, certified LMTP estimation, offline Quarto widgets, Tailscale shared rooms, and JSON-RPC/MCP tools
+- Keeps dynamical, estimation, and networking dependencies out of `DAGMakie.jl`
+
 ### CausalDynamics.jl
 
 - Graphs, identification certificates, temporal unrolling, CDM simulation

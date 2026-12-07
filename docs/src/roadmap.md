@@ -30,37 +30,49 @@ and identification features activate through optional package extensions.
 - **Reproducibility & export:** bidirectional **Julia** (default) and
   **DAGitty** code drawer, plus one-click `CairoMakie` SVG and PDF export.
 
-## Phase 2 — Time-Scrubber & Executable Dynamics (planned, `CausalWorkbench.jl`)
+## Phase 2 — Time-Scrubber & Executable Dynamics (implemented in `CausalWorkbench.jl`)
 
-Higher-level dynamical and estimation layers will live in a companion
-`CausalWorkbench.jl` package mounting `DAGMakie`'s canvas and command bus,
-keeping `DAGMakie.jl` free of SciML and PPL dependencies.
+Higher-level dynamical and estimation layers live in the companion
+[CausalWorkbench.jl](https://simonab.github.io/CausalWorkbench.jl/dev/) package,
+which mounts `DAGMakie`'s canvas and command bus via multiple dispatch on
+`dag_studio(...)` while keeping `DAGMakie.jl` free of SciML and estimation
+dependencies.
 
-- **Interactive temporal unrolling:** expose `CausalDynamics.jl` orthogonal
-  temporal fields (`temporal_support`, `value_representation`,
-  `ReferentSpec`, edge lags) with a horizon scrubber animating rolled feedback
-  graphs into time-indexed slices.
-- **Executable mechanisms & on-node sparklines:** attach `CausalDynamics`
-  SCM/CDM and SciML ODE/SDE mechanisms to node metadata, rendering live
-  Tufte-style marginal/trajectory sparklines (observational, interventional,
-  counterfactual) and unit-level abduction–action–prediction trajectories.
+- **Interactive temporal unrolling (`unroll_state`, `temporal_panel`):** exposes
+  `CausalDynamics.jl` orthogonal temporal fields (`temporal_support`,
+  `value_representation`, `ReferentSpec`, edge lags) with a horizon scrubber
+  animating rolled feedback graphs into time-indexed slices and exporting
+  runnable `CausalDynamics` + `dagplot_temporal` Julia code.
+- **Executable mechanisms & on-node sparklines (`NodeMechanism`,
+  `ExecutableIntervention`, `simulate_workbench`, `simulation_panel`):**
+  deterministic topological simulation supporting observational baselines, hard
+  `do(X_t = v)` interventions, and LMTP additive shifts, rendered as
+  Tufte-style per-variable sparklines with strict non-descendant invariance
+  badges and unit-level shared-`U` counterfactuals.
 
-## Phase 3 — Data Falsification & Semiparametric Estimation (planned, `CausalWorkbench.jl`)
+## Phase 3 — Data Falsification & Semiparametric Estimation (implemented in `CausalWorkbench.jl`)
 
-- **Testable-implication falsification:** drop in a CSV/DataFrame, map columns
-  to `NodeID`s (refusing silent `Missing` coercion), and test every
-  d-separation implied by the active DAG, highlighting violated pairs on the
-  canvas.
-- **Certified estimation:** launch reproducible `CausalTargeted.jl` (LMTP,
-  Super Learner, MSM) and `CausalMediation.jl` (EIF, `moc`) plans gated by
-  valid `IdentificationResult` certificates, surfacing positivity warnings
-  directly on offending nodes.
+- **Testable-implication falsification (`bind_data_columns`,
+  `implied_independences`, `test_implications`, `data_panel`):** bind a
+  `DataFrame` via `dag_studio(state, df)` or upload a CSV (refusing silent
+  `Missing` → `Float64` coercion), and test every d-separation implied by the
+  active DAG with Fisher-z partial-correlation tests and Benjamini–Hochberg FDR
+  adjustment.
+- **Certified estimation (`estimate_from_workbench`):** launch reproducible
+  `CausalTargeted.jl` LMTP estimation gated by valid identification
+  certificates, surfacing `screen_feasible_additive_shifts` relative-ESS
+  positivity warnings and exporting runnable Julia code.
 
-## Phase 4 — Offline Book Widgets & Agent Protocol (planned, `CausalWorkbench.jl`)
+## Phase 4 — Offline Book Widgets, Shared Rooms & Agent Protocol (implemented in `CausalWorkbench.jl`)
 
-- **Zero-server Quarto widgets:** export self-contained HTML/SVG widgets with
-  precomputed certificates and trajectory grids for online chapters of
-  *Causal Dynamics of Complex Systems*.
-- **Agent-native command bus:** expose the validated command bus over local
-  JSON-RPC / MCP so human and AI collaborators edit the same auditable
-  [`DAGState`](@ref).
+- **Zero-server Quarto widgets (`export_quarto_widget`, `write_quarto_widget`):**
+  export self-contained, zero-CDN HTML/SVG/JS widgets with precomputed
+  unrollings and sparklines for offline chapters of *Causal Dynamics of Complex
+  Systems*.
+- **Live multi-editor rooms (`dag_studio(state; share = :funnel | :serve | :local)`):**
+  collaborative browser rooms over Tailscale HTTPS with token authentication and
+  optional state persistence.
+- **Agent-native command bus (`WorkbenchAgentSession`, `serve_mcp_stdio`):**
+  exposes 16 validated graph, identification, temporal, simulation,
+  falsification, and estimation tools over local stdio JSON-RPC 2.0 / MCP so
+  human and AI collaborators edit the same auditable [`DAGState`](@ref).

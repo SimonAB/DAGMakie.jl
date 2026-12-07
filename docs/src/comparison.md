@@ -15,8 +15,10 @@ typically glue networkx, matplotlib, graphviz, or
 path highlighting, time-indexed layouts, or SWIG / DiD visual grammar in the
 same Makie stack as SciML and book figures.
 
-**Prefer ggdag / dagitty when** your analysis is already tidyverse-centric, you
-need the dagitty web GUI, or a one-off ggplot is enough.
+**Prefer ggdag / dagitty when** your analysis is already tidyverse-centric or a
+one-off ggplot is enough. For interactive browser editing in Julia, use
+[`dag_studio`](@ref) (with [CausalWorkbench.jl](https://simonab.github.io/CausalWorkbench.jl/dev/)
+for temporal unrolling, simulation, data falsification, and shared rooms).
 
 Stack overview:
 [ECOSYSTEM_COMPARISON.md](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/ECOSYSTEM_COMPARISON.md).
@@ -53,13 +55,14 @@ flowchart LR
 | Time-indexed / unrolled layouts | Yes | Partial (custom ggplot) | Partial (custom) |
 | SWIG / DiD / IDAG visual grammar | Unique | Partial (custom) | Partial (custom) |
 | Same Makie stack as SciML figures | Unique | — | — |
-| Graph GUI / interactive editor | — | Yes (dagitty web) | Partial |
+| Graph GUI / interactive editor | Yes (`dag_studio`; extended by `CausalWorkbench.jl`) | Yes (dagitty web) | Partial |
 
 ## Julia neighbours
 
 | Package | Role |
 |---------|------|
 | [GraphMakie.jl](https://github.com/MakieOrg/GraphMakie.jl) | General graph plotting backend |
+| [CausalWorkbench.jl](https://simonab.github.io/CausalWorkbench.jl/dev/) | Interactive browser workbench extending `dag_studio` with temporal unrolling, shared-`U` simulation, data falsification, certified LMTP, Quarto widgets, Tailscale rooms, and MCP |
 | [CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/) | Identification sets and `TemporalUnrolling` consumed by plot helpers ([comparison](https://simonab.github.io/CausalDynamics.jl/dev/comparison/)) |
 | [CausalTargeted.jl](https://simonab.github.io/CausalTargeted.jl/dev/) | Continuous MTP / LMTP estimation (not plotted here) ([comparison](https://simonab.github.io/CausalTargeted.jl/dev/comparison/)) |
 | [CausalMediation.jl](https://simonab.github.io/CausalMediation.jl/dev/) | Interventional, natural, organic, and controlled direct mediation (not plotted here) ([comparison](https://simonab.github.io/CausalMediation.jl/dev/comparison/)) |
@@ -71,12 +74,16 @@ flowchart LR
   ([guide](guide/visual_grammar.md))
 - **Pipeline fit** — figures sit next to SciML and Documenter `@example` chunks
   without leaving Julia
+- **Editable graph state & studio** — `DAGState` command bus and optional
+  Bonito `dag_studio`, extensible via `CausalWorkbench.jl`
 
 ## What is deliberately absent
 
-Identification algorithms, estimation, and a dagitty-style GUI. Pass sets into
-`dagplot_*`, or load CausalInference / CausalDynamics when the plot should
-compute highlighting. See [Causal analysis](guide/causal.md).
+Identification algorithms, dynamical simulation, and statistical estimation.
+Pass sets into `dagplot_*`, load `CausalInference` / `CausalDynamics` when the
+plot should compute highlighting, or load `CausalWorkbench` to add temporal
+unrolling, simulation, falsification, and estimation panels to `dag_studio`.
+See [Causal analysis](guide/causal.md) and [Graph studio](guide/studio.md).
 
 The [CDCS book](https://simonab.github.io/causal-dynamics-book/) uses these
 figures in narrative context.

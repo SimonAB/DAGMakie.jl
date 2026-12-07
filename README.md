@@ -126,6 +126,7 @@ fig, ax, p = dagplot_mediation(["Treatment", "Mediator", "Outcome"])
 | [CausalTargeted.jl](https://github.com/SimonAB/CausalTargeted.jl) | Cross-fitted LMTP and Bayesian g-computation |
 | [CausalMediation.jl](https://github.com/SimonAB/CausalMediation.jl) | Interventional, natural, organic, and controlled direct mediation |
 | **DAGMakie** | Static DAG figures and interactive browser DAG Studio (`dag_studio`) |
+| [CausalWorkbench.jl](https://github.com/SimonAB/CausalWorkbench.jl) | Interactive browser workbench extending `dag_studio` with temporal unrolling, shared-`U` simulation, data falsification, certified LMTP, Quarto widgets, Tailscale rooms, and MCP |
 | Application repos | Cohort data, registries, concordance (thin) |
 
 ### Compared with R and Python
@@ -138,9 +139,10 @@ fig, ax, p = dagplot_mediation(["Treatment", "Mediator", "Outcome"])
 | Time-indexed / SWIG / DiD visual grammar | **Unique** | Custom ggplot / matplotlib |
 | Same Makie stack as SciML figures | **Unique** | — |
 
-**Choose this** when causal figures should live next to SciML and Documenter in
-Julia. **Prefer ggdag / dagitty** for tidyverse-centric workflows or the dagitty
-web GUI.
+**Choose this** when causal figures and interactive DAG editing should live next
+to SciML and Documenter in Julia (load `CausalWorkbench.jl` to extend
+`dag_studio` with temporal unrolling, simulation, falsification, and shared
+rooms). **Prefer ggdag / dagitty** for tidyverse-centric workflows.
 
 Full matrices: [ECOSYSTEM_COMPARISON.md](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/ECOSYSTEM_COMPARISON.md) ·
 [Documenter comparison](https://simonab.github.io/DAGMakie.jl/dev/comparison/).

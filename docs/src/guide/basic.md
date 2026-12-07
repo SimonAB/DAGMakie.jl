@@ -1,6 +1,8 @@
 # Basic Plotting
 
-Core plotting entry points and customisation options.
+Core plotting entry points and customisation options. `dagplot` accepts both
+editable [`DAGState`](@ref) models authored with [`@dag`](@ref) and raw
+`Graphs.SimpleDiGraph` / convenience-constructor graphs.
 
 ```@example basic
 using Graphs, DAGMakie, CairoMakie

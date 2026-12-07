@@ -14,26 +14,22 @@ multi-editor sharing over Tailscale HTTPS.
 
 ### Step 1 — Launch the DAG Studio locally
 
-Import a graph from DAGitty or Julia, or start from an empty `DAGState()`. The
-example below opens an M-bias DAG so you can compare leaving the collider
-unconditioned against conditioning on it:
+Declare a graph with [`@dag`](@ref), import from DAGitty (`from_dagitty`), or
+start from an empty `DAGState()`. The example below opens an M-bias DAG so you
+can compare leaving the collider unconditioned against conditioning on it:
 
 ```julia
 using DAGMakie, Bonito, CausalInference, CairoMakie
 
-state = from_dagitty("""
-    dag {
-        X [exposure, pos="0,0"]
-        Y [outcome, pos="4,0"]
-        A [pos="0,2"]
-        C [pos="2,2"]
-        B [pos="4,2"]
-        A -> X
-        A -> C <- B
-        B -> Y
-        X -> Y
-    }
-    """)
+state = @dag begin
+    A → X
+    A → C
+    B → C
+    B → Y
+    X → Y
+    exposure = X
+    outcome = Y
+end
 server = dag_studio(state; port = 8090)
 ```
 

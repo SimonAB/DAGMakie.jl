@@ -80,7 +80,7 @@ metadata). Mechanisms still belong in CausalDynamics `@scm`.
 
 The same state can be passed directly to `dag_studio(model)` after loading
 Bonito. Loading CausalWorkbench adds its workbench panels to that entry point;
-see the [CausalWorkbench guide](https://simonab.github.io/CausalWorkbench.jl/guide/).
+see the [CausalWorkbench guide](https://simonab.github.io/CausalWorkbench.jl/dev/).
 
 ### Inspecting the model
 

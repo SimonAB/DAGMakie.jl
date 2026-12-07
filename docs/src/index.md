@@ -39,13 +39,17 @@ DOIs and BibTeX keys: [References](references.md).
 ## Compared with R and Python
 
 DAGMakie brings layered causal DAGs, bidirected confounding arcs, dagitty-style
-path/role highlighting, time-indexed layouts, and SWIG/DiD visual grammar into
-Julia’s Makie stack—alongside SciML,
+path/role highlighting, time-indexed layouts, SWIG/DiD visual grammar, and an
+interactive browser DAG Studio (`dag_studio`) into Julia’s Makie
+stack—alongside SciML,
+[CausalWorkbench.jl](https://simonab.github.io/CausalWorkbench.jl/dev/),
 [CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/),
 [CausalTargeted.jl](https://simonab.github.io/CausalTargeted.jl/dev/), and
 [CausalMediation.jl](https://simonab.github.io/CausalMediation.jl/dev/). Choose
-DAGMakie when causal figures should live in Julia and Documenter; prefer
-`ggdag` / `dagitty` for tidyverse pipelines or the dagitty web GUI. See
+DAGMakie when causal figures and interactive DAG editing should live in Julia
+and Documenter (loading `CausalWorkbench` to add temporal unrolling,
+simulation, data falsification, and shared rooms to `dag_studio`); prefer
+`ggdag` / `dagitty` for tidyverse pipelines. See
 [Ecosystem comparison](comparison.md) and
 [ECOSYSTEM_COMPARISON.md](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/ECOSYSTEM_COMPARISON.md).
 
@@ -101,15 +105,17 @@ fig
 
 ## Documentation
 
-- **Guides:** [Choosing a diagram](orientation.md) · [Getting Started](getting-started.md) · [Basic plotting](guide/basic.md) · [Node types & styling](guide/styling.md) · [Visual grammar](guide/visual_grammar.md) · [Skeletons & time](guide/skeletons_and_time.md) · [Bidirected edges](guide/bidirected.md) · [Causal highlighting](guide/causal.md) · [Interventions](guide/interventions.md)
+- **Guides:** [Choosing a diagram](orientation.md) · [Getting Started](getting-started.md) · [Basic plotting](guide/basic.md) · [Graph studio](guide/studio.md) · [Authoring & interchange](guide/authoring.md) · [Node types & styling](guide/styling.md) · [Visual grammar](guide/visual_grammar.md) · [Skeletons & time](guide/skeletons_and_time.md) · [Bidirected edges](guide/bidirected.md) · [Causal highlighting](guide/causal.md) · [Interventions](guide/interventions.md)
 - **API Reference:** [Overview](api.md) · [Plotting](api/plotting.md) · [Specs & graphs](api/specs_and_graphs.md) · [Highlighting & interventions](api/highlighting_and_do.md) · [Temporal & skeletons](api/temporal_and_skeletons.md) · [Layout & themes](api/layout_and_themes.md)
-- **Architecture & Validation:** [Scope & boundaries](scope.md) · [Terminology](terminology.md) · [Ecosystem comparison](comparison.md) · [References](references.md)
+- **Architecture & Validation:** [Scope & boundaries](scope.md) · [Roadmap](roadmap.md) · [Terminology](terminology.md) · [Ecosystem comparison](comparison.md) · [References](references.md)
 
 ```@contents
 Pages = [
     "orientation.md",
     "getting-started.md",
     "guide/basic.md",
+    "guide/studio.md",
+    "guide/authoring.md",
     "guide/styling.md",
     "guide/visual_grammar.md",
     "guide/skeletons_and_time.md",
@@ -118,6 +124,7 @@ Pages = [
     "guide/interventions.md",
     "api.md",
     "scope.md",
+    "roadmap.md",
     "terminology.md",
     "comparison.md",
     "references.md",
