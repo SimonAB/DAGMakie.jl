@@ -82,6 +82,48 @@ The same state can be passed directly to `dag_studio(model)` after loading
 Bonito. Loading CausalWorkbench adds its workbench panels to that entry point;
 see the [CausalWorkbench guide](https://simonab.github.io/CausalWorkbench.jl/dev/).
 
+### Reuse one model for plotting, analysis and editing
+
+The authored state can be plotted directly, so labels and exposure/outcome
+roles need not be recreated as positional arrays:
+
+```@example authoring
+using CairoMakie
+dagfigure(model; label_position = :inner)
+```
+
+For named d-separation and backdoor queries, load CausalDynamics and query the
+state directly. Certificate-producing APIs currently take a directed graph and
+name map. For an ordinary static DAG, derive both from the same authored state:
+
+```julia
+using CausalDynamics
+adjustment = backdoor_adjustment_set(model)
+(; graph, id_to_idx) = derive_graph(model)
+node_names = Dict(index => Symbol(id.value) for (id, index) in id_to_idx)
+certificate = identify(graph, TotalEffectQuery(:grazing, :recruitment);
+    node_names)
+```
+
+`derive_graph` emits directed edges; bidirected edges remain on the state and
+lags do not become separate time-indexed vertices in this conversion. Do not
+use this static bridge to discard unmeasured confounding or replace temporal
+unrolling. Use the corresponding mixed-graph or CausalDynamics temporal APIs.
+The returned graph also does not carry latent/measurement metadata by itself.
+
+After loading Bonito, `dag_studio(model)` edits the same state. Loading
+CausalWorkbench adds temporal, simulation and data panels. A model containing
+only arrows does not thereby acquire scientifically specified mechanisms.
+Use executable assignments or explicit mechanism metadata before interpreting
+simulated interventions; use an exact-unrolling adapter when the analysis
+already defines its time-indexed graph.
+
+The [adjustment tutorial](https://simonab.github.io/CausalDynamics.jl/dev/tutorial-adjustment/)
+and [policy tutorial](https://simonab.github.io/CausalTargeted.jl/dev/tutorial-policy/)
+apply this sequence to biological questions. The
+[workbench tutorial](https://simonab.github.io/CausalWorkbench.jl/dev/tutorial-temporal/)
+adds mechanisms and compares live exploration with a static export.
+
 ### Inspecting the model
 
 [`inspect_model`](@ref) returns structured information that humans and agents

@@ -10,12 +10,42 @@ observational graph with the graph under intervention. To use the same graph to
 choose adjustment variables and estimate a survival contrast, see the
 [CausalDynamics adjustment tutorial](https://simonab.github.io/CausalDynamics.jl/dev/tutorial-adjustment/).
 
-!!! tip "Name-first authoring"
-    Prefer DAGMakie `@dag` for structure-only diagrams and CausalDynamics `@scm`
-    + `Do` when you also need mechanisms (`intervene`, `simulate_scm`). This
-    tutorial stays on integer Graphs so DAGMakie works standalone; see
-    [Interventions](guide/interventions.md) and [Authoring](guide/authoring.md)
-    for the shared `Do` path.
+## Declare the graph by name
+
+Use `@dag` when the scientific assumptions consist of variables and arrows.
+This names the variables directly and records the exposure and outcome roles.
+The declaration supplies structure, rather than executable mechanisms or an
+identified causal effect.
+
+```@example named-causal-diagram
+using DAGMakie, CairoMakie
+nothing # hide
+```
+
+```@example named-causal-diagram
+study = @dag begin
+    W → A
+    W → M
+    W → Y
+    A → M → Y
+    A → Y
+    A → C
+    Y → C
+    exposure = A
+    outcome = Y
+end
+fig, _, _ = dagplot(study; label_position = :inner)
+fig
+```
+
+Here `W` is age, `A` burden, `M` an immune marker, `Y` survival and `C` capture.
+For a model with structural assignments that can generate observations and
+counterfactuals, use CausalDynamics `@scm` and `Do`; see
+[Authoring and interchange](guide/authoring.md).
+
+The remaining example constructs the same structure with Graphs.jl integer
+vertices to show how graph surgery and explicit coordinates work at that level.
+Use this route when an existing analysis already supplies a `DiGraph`.
 
 ## Encode the study assumptions
 
