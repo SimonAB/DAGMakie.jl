@@ -23,33 +23,36 @@ fig = with_theme(dag_theme()) do
     dagplot!(ax2, g; color_by = :ancestors, exposure = 2, outcome = 3, labels = labels)
     fig
 end
-fig</code></pre><img src="af17da32.png" alt="Example block output" width="900" height="360"/><h3 id="Full-role-palette"><a class="docs-heading-anchor" href="#Full-role-palette">Full role palette</a><a id="Full-role-palette-1"></a><a class="docs-heading-anchor-permalink" href="#Full-role-palette" title="Permalink"></a></h3><p>A slightly richer DAG shows every ancestor role at once: <span>$A$</span> affects only the exposure, <span>$B$</span> only the outcome, <span>$Z$</span> both, and <span>$W$</span> is irrelevant.</p><pre><code class="language-julia hljs">using Graphs, DAGMakie, CairoMakie
-
-# A → X ← Z → Y ← B, X → Y; W isolated
-g = SimpleDiGraph(6)
-add_edge!(g, 1, 4)  # A → X
-add_edge!(g, 2, 4)  # Z → X
-add_edge!(g, 2, 5)  # Z → Y
-add_edge!(g, 3, 5)  # B → Y
-add_edge!(g, 4, 5)  # X → Y
-labels = [&quot;A&quot;, &quot;Z&quot;, &quot;B&quot;, &quot;X&quot;, &quot;Y&quot;, &quot;W&quot;]
-
-roles = classify_smart_roles(g, 4, 5)
+fig</code></pre><img src="af17da32.png" alt="Example block output" width="900" height="360"/><h3 id="Full-role-palette"><a class="docs-heading-anchor" href="#Full-role-palette">Full role palette</a><a id="Full-role-palette-1"></a><a class="docs-heading-anchor-permalink" href="#Full-role-palette" title="Permalink"></a></h3><p>A slightly richer DAG shows every ancestor role at once: <span>$A$</span> affects only the exposure, <span>$B$</span> only the outcome, <span>$Z$</span> both, and <span>$W$</span> is irrelevant.</p><pre><code class="language-julia hljs">using DAGMakie, CairoMakie</code></pre><pre><code class="language-julia hljs"># A → X ← Z → Y ← B, X → Y; W isolated
+model = @dag begin
+    A → X
+    Z → X
+    Z → Y
+    B → Y
+    X → Y
+    W
+    exposure = X
+    outcome = Y
+end
+(; graph, id_to_idx) = derive_graph(model)
+roles = classify_smart_roles(graph, id_to_idx[NodeID(&quot;X&quot;)], id_to_idx[NodeID(&quot;Y&quot;)])
 @show roles
 
 fig = with_theme(dag_theme()) do
     # Place X below the Z→Y chord so A→X and Z→X do not cross it.
-    layout = Point2f[
-        (0.0, -2.7),  # A
-        (0.0, -0.9),  # Z
-        (0.0, 0.9),   # B
-        (2.6, -2.2),  # X (below Z→Y so parent edges do not cross it)
-        (5.2, 0.0),   # Y
-        (0.0, 2.7),   # W
-    ]
-    fig, ax, p = dagplot_smart(g, 4, 5;
-        labels = labels,
-        layout = layout,
+    positions = (
+        &quot;A&quot; =&gt; (0.0, -2.7),
+        &quot;Z&quot; =&gt; (0.0, -0.9),
+        &quot;B&quot; =&gt; (0.0, 0.9),
+        &quot;X&quot; =&gt; (2.6, -2.2),  # below Z→Y so parent edges do not cross it
+        &quot;Y&quot; =&gt; (5.2, 0.0),
+        &quot;W&quot; =&gt; (0.0, 2.7),
+    )
+    for (name, pos) in positions
+        apply_command!(model, MoveNode(NodeID(name), pos))
+    end
+    fig, ax, p = dagplot(model;
+        color_by = :ancestors,
         figure_size = (700, 420),
     )
     ax.title = &quot;A: anc. exposure · B: anc. outcome · Z: both · W: irrelevant&quot;
@@ -103,4 +106,4 @@ fig = with_theme(dag_theme()) do
     apply_dsep_axis_labels!(ax, true, 1, 3, Set([2]); labels = labels)
     fig
 end
-fig</code></pre><img src="e6fb05db.png" alt="Example block output" width="600" height="400"/></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../bidirected/">« Bidirected edges</a><a class="docs-footer-nextpage" href="../interventions/">Interventions »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 7 December 2026 21:18">Monday 7 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+fig</code></pre><img src="e6fb05db.png" alt="Example block output" width="600" height="400"/></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../bidirected/">« Bidirected edges</a><a class="docs-footer-nextpage" href="../interventions/">Interventions »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 7 December 2026 22:40">Monday 7 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
