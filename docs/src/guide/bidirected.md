@@ -2,6 +2,25 @@
 
 Bidirected edges (↔) represent unmeasured common causes (latent confounders) in causal diagrams.
 
+## Authoring with `@dag`
+
+For ordinary diagrams, declare directed (`→`) and bidirected (`↔` or `<-->`)
+edges directly with [`@dag`](@ref):
+
+```@example bidirected-dag
+using DAGMakie, CairoMakie
+nothing # hide
+```
+
+```@example bidirected-dag
+model = @dag begin
+    X → Y → Z
+    X ↔ Z
+end
+fig, ax, p = dagplot(model)
+fig
+```
+
 ## The MixedGraph Type
 
 `MixedGraph` supports both directed (→) and bidirected (↔) edges:

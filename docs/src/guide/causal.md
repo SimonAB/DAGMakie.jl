@@ -78,33 +78,41 @@ A slightly richer DAG shows every ancestor role at once: ``A`` affects only the
 exposure, ``B`` only the outcome, ``Z`` both, and ``W`` is irrelevant.
 
 ```@example causal-smart-roles
-using Graphs, DAGMakie, CairoMakie
+using DAGMakie, CairoMakie
+nothing # hide
+```
 
+```@example causal-smart-roles
 # A → X ← Z → Y ← B, X → Y; W isolated
-g = SimpleDiGraph(6)
-add_edge!(g, 1, 4)  # A → X
-add_edge!(g, 2, 4)  # Z → X
-add_edge!(g, 2, 5)  # Z → Y
-add_edge!(g, 3, 5)  # B → Y
-add_edge!(g, 4, 5)  # X → Y
-labels = ["A", "Z", "B", "X", "Y", "W"]
-
-roles = classify_smart_roles(g, 4, 5)
+model = @dag begin
+    A → X
+    Z → X
+    Z → Y
+    B → Y
+    X → Y
+    W
+    exposure = X
+    outcome = Y
+end
+(; graph, id_to_idx) = derive_graph(model)
+roles = classify_smart_roles(graph, id_to_idx[NodeID("X")], id_to_idx[NodeID("Y")])
 @show roles
 
 fig = with_theme(dag_theme()) do
     # Place X below the Z→Y chord so A→X and Z→X do not cross it.
-    layout = Point2f[
-        (0.0, -2.7),  # A
-        (0.0, -0.9),  # Z
-        (0.0, 0.9),   # B
-        (2.6, -2.2),  # X (below Z→Y so parent edges do not cross it)
-        (5.2, 0.0),   # Y
-        (0.0, 2.7),   # W
-    ]
-    fig, ax, p = dagplot_smart(g, 4, 5;
-        labels = labels,
-        layout = layout,
+    positions = (
+        "A" => (0.0, -2.7),
+        "Z" => (0.0, -0.9),
+        "B" => (0.0, 0.9),
+        "X" => (2.6, -2.2),  # below Z→Y so parent edges do not cross it
+        "Y" => (5.2, 0.0),
+        "W" => (0.0, 2.7),
+    )
+    for (name, pos) in positions
+        apply_command!(model, MoveNode(NodeID(name), pos))
+    end
+    fig, ax, p = dagplot(model;
+        color_by = :ancestors,
         figure_size = (700, 420),
     )
     ax.title = "A: anc. exposure · B: anc. outcome · Z: both · W: irrelevant"

@@ -30,13 +30,16 @@ The `DAGSpec` type combines a graph with node specifications:
 
 ```@example styling
 using Graphs, DAGMakie, CairoMakie
+nothing # hide
+```
 
-g = SimpleDiGraph(3)
-add_edge!(g, 1, 2)  # Z → X
-add_edge!(g, 1, 3)  # Z → Y
-add_edge!(g, 2, 3)  # X → Y
+```@example styling
+model_spec = @dag begin
+    Z → X → Y
+    Z → Y
+end
 
-spec = DAGSpec(g,
+spec = DAGSpec(derive_graph(model_spec).graph,
     node_labels = ["Z", "X", "Y"],
     node_types = [Confounder, Treatment, Outcome]
 )
@@ -84,15 +87,14 @@ stroke = default_node_strokewidth(Treatment)  # 2.5
 Apply styling to existing graphs:
 
 ```@example styling
-g = SimpleDiGraph(3)
-add_edge!(g, 1, 2)
-add_edge!(g, 2, 3)
+model_styled = @dag begin
+    Z → X → Y
+end
 
 types = [Confounder, Treatment, Outcome]
 colors, markers, strokewidths = apply_node_type_styling(types)
 
-fig, ax, p = dagplot(g,
-    labels = ["Z", "X", "Y"],
+fig, ax, p = dagplot(model_styled;
     node_color = colors,
     node_marker = markers,
     node_strokewidth = strokewidths,
