@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Allow CausalDynamics 0.8 in the optional causal-analysis extension.
+
 ## 0.4.7 - 2026-12-06
 
 ### Changed
