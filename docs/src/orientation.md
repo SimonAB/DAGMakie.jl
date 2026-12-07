@@ -27,6 +27,21 @@ share CausalDynamics **`Do`** (`intervene(scm, Do(:X => x))`,
 [Authoring & interchange](guide/authoring.md#when-to-use-dag-versus-causaldynamics-scm) ·
 [CDCS design principles](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/DESIGN_PRINCIPLES.md).
 
+### Role in the CDCS strata
+
+`DAGMakie.jl` owns **Structural** representation and visual grammar
+([`@dag`](@ref), [`DAGState`](@ref), [`dagplot`](@ref), display-only
+[`do_surgery`](@ref), and the base [`dag_studio`](@ref)) without running
+identification algorithms or statistical estimation. It hands off to
+[CausalDynamics.jl](https://simonab.github.io/CausalDynamics.jl/dev/) for
+identification certificates and executable dynamics, and to
+[CausalWorkbench.jl](https://simonab.github.io/CausalWorkbench.jl/dev/) for
+cross-stratum interactive sessions. For the full **Strata × PCH × Packages**
+map, see
+[CDCS design principles](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/DESIGN_PRINCIPLES.md#strata--pch--packages);
+for the conceptual treatment, see the
+[CDCS book](https://simonab.github.io/causal-dynamics-book/).
+
 ## Reading a causal diagram
 
 In a directed acyclic graph (DAG), nodes represent variables (observed or
