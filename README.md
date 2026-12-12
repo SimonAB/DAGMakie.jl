@@ -149,7 +149,7 @@ Full matrices: [ECOSYSTEM_COMPARISON.md](https://github.com/SimonAB/causal-dynam
 
 ## Testing and validation
 
-CI runs `Pkg.test()` on Julia **1.10**, **1.13**, and **1** (latest stable) with CairoMakie; codecov and Aqua QA are enabled. Visual regression is exercised through layout geometry and recipe tests rather than pixel diffs.
+CI runs `Pkg.test()` on Julia **1.13** on Linux and macOS with CairoMakie. The tests also exercise CausalDynamics query certificates. Codecov and Aqua QA are enabled. Visual regression is exercised through layout geometry and recipe tests rather than pixel diffs.
 
 | Guardrail | What we exercise | Where |
 |-----------|------------------|-------|

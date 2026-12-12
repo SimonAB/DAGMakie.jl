@@ -5,6 +5,7 @@ using DAGMakie
 using Graphs
 using CairoMakie
 using Logging
+import CausalDynamics
 using Makie: Point2f
 
 @testset "DAGMakie.jl" begin
@@ -29,6 +30,7 @@ using Makie: Point2f
     include("test_smart.jl")
     include("test_perf.jl")
     include("test_causalinference_ext.jl")
+    include("test_causaldynamics_query_ext.jl")
     include("test_identification_query.jl")
     include("test_scm_notation.jl")
     if Base.find_package("Bonito") !== nothing

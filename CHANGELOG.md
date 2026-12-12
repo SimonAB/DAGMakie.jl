@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.4.8 - 2026-12-12
+
 ### Changed
 
-- Allow CausalDynamics 0.8 in the optional causal-analysis extension.
+- Require Julia 1.13+ and CausalDynamics 0.9 for the optional query extension.
+- Drop the `Reexport` dependency; export selected Graphs.jl helpers directly.
+- Exercise CausalDynamics certificate queries in the default test suite.
 
 ## 0.4.7 - 2026-12-06
 

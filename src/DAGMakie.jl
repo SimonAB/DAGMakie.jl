@@ -49,16 +49,14 @@ See the documentation for full details and examples.
 """
 module DAGMakie
 
-using Reexport
-
 # Dependencies
 using Graphs
 using Makie
 using GraphMakie
 using NetworkLayout
 
-# Re-export useful types from dependencies
-@reexport using Graphs: SimpleDiGraph, DiGraph, add_edge!, has_edge, nv, ne
+# Convenience exports from Graphs.jl
+using Graphs: SimpleDiGraph, DiGraph, add_edge!, has_edge, nv, ne
 
 # Include source files
 include("themes.jl")
@@ -209,6 +207,9 @@ export query_to_string
 # Constants
 export DEFAULT_NODE_SIZE, DEFAULT_NODE_COLOR, DEFAULT_EDGE_COLOR
 export DEFAULT_LABEL_FONTSIZE, DEFAULT_LABEL_DISTANCE, DEFAULT_LABEL_POSITION, DEFAULT_SELFEDGE_SIZE
+
+# Graph construction helpers from Graphs.jl
+export SimpleDiGraph, DiGraph, add_edge!, has_edge, nv, ne
 
 using PrecompileTools: @setup_workload, @compile_workload
 
