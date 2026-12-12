@@ -25,6 +25,11 @@ where present.
 
 - Richardson, T. S., & Robins, J. M. (2013). Single world intervention graphs (SWIGs): A unification of the counterfactual and graphical approaches to causality. [arXiv:1201.5658](https://arxiv.org/abs/1201.5658) — key `richardson2013single` (split-node intervention grammar for `dagplot_did_swig` and `SwigFixed`)
 
+## Continuous-time graphs
+
+- Boeken, P. & Mooij, J. M. (2026). [Causal graphs, Markov properties and do-calculus for stochastic differential equations](https://arxiv.org/abs/2607.12140v3). Key `boeken2026sde`.
+- Boeken, P. & Mooij, J. M. (2024). [Dynamic Structural Causal Models](https://arxiv.org/html/2406.01161v4). UAI Workshop on Causal Inference for Time Series Data, revised 2026. Key `boeken2024dscm`.
+
 ## Related software
 
 - **Julia plotting & graphs:** [Makie.jl](https://github.com/MakieOrg/Makie.jl), [GraphMakie.jl](https://github.com/MakieOrg/GraphMakie.jl), [Graphs.jl](https://github.com/JuliaGraphs/Graphs.jl)

@@ -33,6 +33,7 @@ makedocs(
             "Node types & styling" => "guide/styling.md",
             "Visual grammar" => "guide/visual_grammar.md",
             "Skeletons & time" => "guide/skeletons_and_time.md",
+            "Continuous-time graphs" => "guide/continuous-time-graphs.md",
             "Bidirected edges" => "guide/bidirected.md",
             "Causal highlighting" => "guide/causal.md",
             "Interventions" => "guide/interventions.md",
