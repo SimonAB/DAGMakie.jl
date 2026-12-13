@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.4.10 - 2026-12-13
+
 ### Added
 
 - Highlight selected subjects’ observation patterns and visit sets in Studio without changing graph semantics.
