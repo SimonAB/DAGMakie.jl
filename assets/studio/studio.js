@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-function mountStudio(host, commands, responses) {
+function mountStudio(host, commands, responses, observation = null) {
     const ns = "http://www.w3.org/2000/svg";
     const controller = new AbortController();
     const listen = (element, event, callback) =>
@@ -90,7 +90,7 @@ function mountStudio(host, commands, responses) {
     toolbar.append(estimand);
     const undo = button(toolbar,"Undo",() => send("undo"));
     const redo = button(toolbar,"Redo",() => send("redo"));
-    button(toolbar,"Fit graph",() => { fit(); draw(); });
+    button(toolbar,"Fit graph",() => { fit(); draw(); fitObservationLabels(); });
     button(toolbar,"SVG",() => send("export_svg"));
     button(toolbar,"PDF",() => send("export_pdf"));
 
@@ -179,12 +179,17 @@ function mountStudio(host, commands, responses) {
         edgeLegend("blocked", "Blocked path"),
         edgeLegend("removed", "do(·) severed"),
     );
-    host.append(toolbar,hint,canvas,legend,controls,status,mathRow,previewStatus,drawer);
+    const observationLegend = html("div");
+    observationLegend.className = "dag-studio-legend";
+    observationLegend.setAttribute("aria-label", "Observation legend");
+    observationLegend.hidden = true;
+    host.append(toolbar,hint,canvas,legend,observationLegend,controls,status,mathRow,previewStatus,drawer);
 
     const points = new Map();
     const nodeElements = new Map();
     let edgeElements = [];
     function fit() {
+        canvas.classList.toggle("observation-canvas", Boolean(observation));
         if (!state.nodes.length) {
             radius = 0.3;
             canvas.setAttribute("viewBox","-6 -4 12 8");
@@ -199,6 +204,44 @@ function mountStudio(host, commands, responses) {
         const width = Math.max(Math.max(...xs)-left,span/2);
         const height = Math.max(Math.max(...ys)-top,span/2);
         canvas.setAttribute("viewBox",`${left-padding} ${top-padding} ${width+2*padding} ${height+2*padding}`);
+    }
+
+    function fitObservationLabels() {
+        if (!observation || !state.nodes.length) return;
+        const {x, y, width, height} = canvas.viewBox.baseVal;
+        const bounds = vertices.getBBox();
+        const left = Math.min(x, bounds.x - radius);
+        const top = Math.min(y, bounds.y - radius);
+        const right = Math.max(x + width, bounds.x + bounds.width + radius);
+        const bottom = Math.max(y + height, bounds.y + bounds.height + radius);
+        canvas.setAttribute("viewBox", `${left} ${top} ${right - left} ${bottom - top}`);
+    }
+
+    function observationStyle(id) {
+        return observation && Object.hasOwn(observation, id) ? observation[id] : null;
+    }
+
+    function renderObservationLegend() {
+        observationLegend.replaceChildren();
+        const styles = state.nodes.map(node => observationStyle(node.id)).filter(Boolean);
+        observationLegend.hidden = styles.length === 0;
+        const roles = new Set();
+        const statuses = new Set();
+        for (const style of styles) {
+            if (!roles.has(style.role_label)) {
+                const item = nodeLegend("observation", style.role_label);
+                item.style.setProperty("--observation-fill", style.color);
+                observationLegend.append(item);
+                roles.add(style.role_label);
+            }
+            if (style.status_label && !statuses.has(style.status_label)) {
+                observationLegend.append(html("span", `${style.suffix.trim()} ${style.status_label}`));
+                statuses.add(style.status_label);
+            }
+        }
+        if (styles.some(style => style.selected)) {
+            observationLegend.append(html("span", "[ ] Selected visit"));
+        }
     }
 
     function render() {
@@ -243,7 +286,23 @@ function mountStudio(host, commands, responses) {
             if (state.query.conditioning.includes(id)) group.classList.add("conditioned");
             const circle = svg("circle",{"vector-effect":"non-scaling-stroke"});
             const text = svg("text",{"text-anchor":"middle","pointer-events":"none"});
-            text.textContent = node.label;
+            const style = observationStyle(id);
+            let display = node.label;
+            if (style) {
+                group.classList.add("observation");
+                group.style.setProperty("--observation-fill", style.color);
+                group.style.setProperty("--observation-stroke", style.strokecolor);
+                group.style.setProperty("--observation-width", style.strokewidth);
+                display += style.suffix;
+                if (style.selected) display = `[${display}]`;
+                const description = [node.label, style.role_label, style.status_label,
+                    style.selected ? "Selected visit" : ""].filter(Boolean).join(", ");
+                group.setAttribute("aria-label", description);
+                const title = svg("title");
+                title.textContent = description;
+                group.append(title);
+            }
+            text.textContent = display;
             group.append(circle,text);
             group.addEventListener("keydown",event => {
                 if (event.key === "Enter" || event.key === " ") {
@@ -252,7 +311,7 @@ function mountStudio(host, commands, responses) {
                 }
             });
             vertices.append(group);
-            nodeElements.set(id,{group,circle,text});
+            nodeElements.set(id,{group,circle,text,display});
         }
         if (!nodeElements.has(selectedNode)) selectedNode = null;
         if (!state.edges.some(edge=>sameEdge(selectedEdge,edge))) selectedEdge = null;
@@ -262,6 +321,7 @@ function mountStudio(host, commands, responses) {
         updateCode();
         status.textContent = describe(state.identification);
         renderMath(state.identification);
+        renderObservationLegend();
     }
 
     function renderMath(identification) {
@@ -713,12 +773,31 @@ function mountStudio(host, commands, responses) {
         const dist = radius * 1.48;
         const anchor = cos > 0.35 ? "start" : cos < -0.35 ? "end" : "middle";
         const baseline = sin > 0.35 ? "hanging" : sin < -0.35 ? "auto" : "central";
+        const observed = observationStyle(id);
+        const compact = observed && canvas.clientWidth < 550;
+        const fontSize = radius * (compact ? 1.3 : 0.92);
+        const x = cos * dist;
+        let y = sin * dist;
+        if (observed) {
+            const {display} = nodeElements.get(id);
+            const lines = [""];
+            for (const word of display.split(/\s+/)) {
+                const end = lines.length - 1;
+                if (compact && lines[end] && lines[end].length + word.length > 18) lines.push(word);
+                else lines[end] += lines[end] ? " " + word : word;
+            }
+            text.replaceChildren(...lines.map((line, i) => {
+                const part = svg("tspan", {x, dy: i === 0 ? "0" : "1.15em"});
+                part.textContent = i + 1 === lines.length ? line : line + " ";
+                return part;
+            }));
+            if (sin < -0.35) y -= (lines.length - 1) * fontSize * 1.15;
+        }
         set(text, {
-            x: cos * dist,
-            y: sin * dist,
+            x, y,
             "text-anchor": anchor,
             "dominant-baseline": baseline,
-            "font-size": radius * 0.92,
+            "font-size": fontSize,
         });
     }
     function draw(movedID) {
@@ -819,9 +898,17 @@ function mountStudio(host, commands, responses) {
         const incoming = message.snapshot;
         if (incoming) {
             const refit = !state || state.nodes.length === 0 || message.imported;
+            if (message.imported) observation = null;
+            if (observation) {
+                const currentIDs = new Set(incoming.nodes.map(node => node.id));
+                for (const id of Object.keys(observation)) {
+                    if (!currentIDs.has(id)) delete observation[id];
+                }
+            }
             state = incoming;
             if (refit) fit();
             render();
+            if (refit) fitObservationLabels();
         }
         if (message.request === latestPreview && latestPreview) {
             previewStatus.textContent = message.error || describe(message.preview);
@@ -910,6 +997,13 @@ function mountStudio(host, commands, responses) {
     }
     listen(canvas,"pointerup",event => release(event,false));
     listen(canvas,"pointercancel",event => release(event,true));
+    listen(window,"resize",() => {
+        if (state && observation && !drag) {
+            fit();
+            draw();
+            fitObservationLabels();
+        }
+    });
     function dispose() {
         controller.abort();
         if (frame) cancelAnimationFrame(frame);

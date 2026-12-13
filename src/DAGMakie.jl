@@ -70,6 +70,7 @@ include("edge_routing.jl")
 include("bidirected.jl")
 include("layout_strategy.jl")
 include("node_styling.jl")
+include("observation_styling.jl")
 include("paths.jl")
 include("highlighting.jl")
 include("interventions.jl")
@@ -149,6 +150,7 @@ export default_node_strokecolor, default_node_label_color
 export node_type_marker, node_type_color, node_type_strokewidth, node_type_strokecolor
 export node_type_label_color
 export apply_node_type_styling
+export observation_style
 export typed_confounding_graph, typed_mediation_graph, typed_instrumental_graph, typed_collider_graph
 
 # Visual grammar (interactions / DiD SWIGs)

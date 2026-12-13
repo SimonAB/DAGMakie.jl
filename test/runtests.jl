@@ -22,6 +22,7 @@ using Makie: Point2f
     include("test_utils.jl")
     include("test_bidirected.jl")
     include("test_node_styling.jl")
+    include("test_observation_styling.jl")
     include("test_paths.jl")
     include("test_highlighting.jl")
     include("test_interventions.jl")

@@ -56,6 +56,12 @@ edge_terminal_markers
 INHIBITORY_EDGE_MARKER
 ```
 
+## Observation styling
+
+```@docs
+observation_style
+```
+
 ## Visual grammar (interactions / DiD)
 
 ```@docs

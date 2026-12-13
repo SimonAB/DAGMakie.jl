@@ -26,6 +26,7 @@
     touch-action:none;
     user-select:none;
 }
+.dag-studio-canvas.observation-canvas { height:clamp(300px, 56vw, 620px); }
 .dag-studio-node { cursor:grab; }
 .dag-studio-node circle { fill:#fff; stroke:#485464; stroke-width:2; }
 .dag-studio-node.exposure circle { fill:#d9e8f3; stroke:#245a85; }
@@ -33,6 +34,13 @@
 .dag-studio-node.latent circle { stroke-dasharray:4 3; }
 .dag-studio-node.conditioned circle { stroke-width:4; }
 .dag-studio-node.selected circle { fill:#f8e7a8; }
+.dag-studio-node.observation circle {
+    fill:var(--observation-fill, #fff);
+    stroke:var(--observation-stroke, #485464);
+    stroke-width:var(--observation-width, 2);
+}
+.dag-studio-node.observation.conditioned circle { stroke-width:4; }
+.dag-studio-node.observation.selected circle { stroke-width:5; }
 .dag-studio-node text { fill:#24303d; }
 .dag-studio-link { stroke:#485464; stroke-width:1.7; fill:none; cursor:pointer; }
 .dag-studio-hit { stroke:transparent; stroke-width:16; fill:none; cursor:pointer; pointer-events:stroke; }
@@ -108,6 +116,7 @@
     font-size:.85rem;
 }
 .dag-studio-legend-item { display:inline-flex; align-items:center; gap:.3rem; }
+.dag-studio-legend[hidden] { display:none; }
 .dag-studio-legend svg { flex:none; overflow:visible; }
 .dag-workbench-layout {
     display:grid;

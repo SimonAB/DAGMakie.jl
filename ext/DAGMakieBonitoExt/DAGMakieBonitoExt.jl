@@ -21,17 +21,19 @@ function studio_observables(session, seed)
     return commands, responses, studio
 end
 
-function studio_app(initial::DAGState; panels = Function[], title::AbstractString = "Causal DAG Studio")
+function studio_app(initial::DAGState; panels = Function[], title::AbstractString = "Causal DAG Studio",
+                    observation = nothing, observation_monochrome::Bool = false)
     script = Bonito.JSCode([Bonito.JSString(join(read.(studio_js_assets(), String), "\n"))])
     style = read(joinpath(ASSETS, "studio.css"), String)
     seed = deepcopy(initial)
+    view = Bonito.JSON.json(DAGMakie._observation_view(seed, observation, observation_monochrome))
     return App(; title = String(title)) do session
         commands, responses, studio = studio_observables(session, seed)
         host = DOM.div()
         Bonito.onload(session, host, js"""
             (element) => {
                 $(script)
-                mountStudio(element, $(commands), $(responses));
+                mountStudio(element, $(commands), $(responses), JSON.parse($(view)));
             }
         """)
         if isempty(panels)
@@ -45,9 +47,9 @@ function studio_app(initial::DAGState; panels = Function[], title::AbstractStrin
     end
 end
 
-function DAGMakie._dag_studio(::Val{:bonito}, state::DAGState, port::Int; panels = Function[], title::AbstractString = "Causal DAG Studio")
+function DAGMakie._dag_studio(::Val{:bonito}, state::DAGState, port::Int; kwargs...)
     1 <= port <= 65535 || throw(ArgumentError("Studio port must be between 1 and 65535."))
-    return Server(studio_app(state; panels, title), "127.0.0.1", port)
+    return Server(studio_app(state; kwargs...), "127.0.0.1", port)
 end
 
 end
