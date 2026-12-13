@@ -27,13 +27,14 @@ function studio_app(initial::DAGState; panels = Function[], title::AbstractStrin
     style = read(joinpath(ASSETS, "studio.css"), String)
     seed = deepcopy(initial)
     view = Bonito.JSON.json(DAGMakie._observation_view(seed, observation, observation_monochrome))
+    palette = Bonito.JSON.json(DAGMakie._observation_palette(observation_monochrome))
     return App(; title = String(title)) do session
         commands, responses, studio = studio_observables(session, seed)
         host = DOM.div()
         Bonito.onload(session, host, js"""
             (element) => {
                 $(script)
-                mountStudio(element, $(commands), $(responses), JSON.parse($(view)));
+                mountStudio(element, $(commands), $(responses), JSON.parse($(view)), JSON.parse($(palette)));
             }
         """)
         if isempty(panels)

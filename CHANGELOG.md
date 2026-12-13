@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Highlight selected subjects’ observation patterns and visit sets in Studio without changing graph semantics.
 - Display observation roles and recording status with `observation_style` and local Studio overlays.
 
 ## 0.4.9 - 2026-12-12

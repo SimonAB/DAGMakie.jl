@@ -78,3 +78,15 @@ end
     @test by_id["X"].metadata["temporal_support"] == "pointwise"
     @test any(e -> e.src == "X" && e.dst == "X" && e.lag == 1, snap.edges)
 end
+
+@testset "Studio observation selection" begin
+    node = Sys.which("node")
+    if node === nothing
+        @test_skip "node unavailable for Studio observation selection"
+    else
+        script = joinpath(@__DIR__, "observation_selection_test.js")
+        palette = IOBuffer(Bonito.JSON.json(DAGMakie._observation_palette(false)))
+        output = read(pipeline(`$node $script`; stdin = palette), String)
+        @test occursin("ok", output)
+    end
+end

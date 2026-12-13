@@ -1,5 +1,75 @@
 /* SPDX-License-Identifier: MIT */
-function mountStudio(host, commands, responses, observation = null) {
+const observationEligibility = {
+    true: {symbol: "✓", label: "Eligible for an observed contribution"},
+    false: {symbol: "⊘", label: "Ineligible for an observed contribution"},
+};
+
+function observationVisitStyles(nodes, visits, palette) {
+    const byNode = new Map();
+    const nodeIDs = new Set(nodes.map(node => node.id));
+    const roleFields = [
+        ["outcome", "outcome_node"], ["auxiliary", "auxiliary_node"],
+        ["recording", "recording_node"], ["record", "record_node"],
+    ];
+    for (const visit of visits) {
+        if (!visit || !Number.isFinite(visit.time)) continue;
+        const name = visit.status === "observed" ? "recorded" : visit.status;
+        const status = Object.hasOwn(palette.statuses, name) ?
+            palette.statuses[name] : null;
+        const hasRecord = nodeIDs.has(visit.record_node);
+        for (const [role, field] of roleFields) {
+            const id = visit[field];
+            if (!nodeIDs.has(id)) continue;
+            const reference = role === "outcome" && !hasRecord;
+            const record = role === "record" || reference;
+            const recordStatus = record ? status : null;
+            const eligibility = record && visit.selected === true &&
+                typeof visit.eligible === "boolean" ? observationEligibility[visit.eligible] : null;
+            const entry = {role, reference, status: recordStatus, time: visit.time,
+                eligibility,
+                returned: Boolean(recordStatus && visit.returned === true),
+                selected: visit.selected === true};
+            if (!byNode.has(id)) byNode.set(id, []);
+            byNode.get(id).push(entry);
+        }
+    }
+    return new Map(Array.from(byNode, ([id, entries]) => {
+        const roles = [...new Set(entries.map(entry => entry.role))];
+        const roleStyles = roles.map(role => palette.roles[role]);
+        const base = roleStyles[0];
+        const selected = entries.some(entry => entry.selected);
+        const statuses = [...new Set(entries.map(entry => entry.status).filter(Boolean))];
+        const eligibility = [...new Set(entries.map(entry => entry.eligibility).filter(Boolean))];
+        const one = entries.length === 1 ? entries[0] : null;
+        const direct = one && !(one.reference && (one.status || one.eligibility));
+        const visitSuffix = entry => (entry.status?.suffix ?? "") +
+            (entry.eligibility ? " " + entry.eligibility.symbol : "");
+        const details = entries.map(entry => {
+            const role = palette.roles[entry.role].role_label;
+            const status = entry.status ?
+                `, ${entry.reference ? "reference record " : ""}${entry.status.status_label.toLowerCase()}` : "";
+            const returned = entry.returned ? ", recording resumed" : "";
+            const eligible = entry.eligibility ? ", " + entry.eligibility.label.toLowerCase() : "";
+            return `${role} at t = ${entry.time}${status}${returned}${entry.selected ? ", selected visit" : ""}${eligible}`;
+        });
+        const tokens = entries.map(entry => {
+            const role = roles.length > 1 ? palette.roles[entry.role].role_label + " " : "";
+            const token = `${role}t=${entry.time}${visitSuffix(entry)}`;
+            return entry.selected ? `[${token}]` : token;
+        });
+        const reference = entries.some(entry => entry.reference && (entry.status || entry.eligibility));
+        return [id, {...base, selected, roles: roleStyles, statuses, eligibility, details,
+            color: roles.length === 1 ? base.color : "#ffffff",
+            strokecolor: direct ? one.status?.strokecolor ?? base.strokecolor : base.strokecolor,
+            strokewidth: selected ? palette.selected_width : base.strokewidth,
+            suffix: direct ? visitSuffix(one) :
+                (reference && roles.length === 1 ? " · ref. " : " · ") + tokens.join(" "),
+            bracket: Boolean(direct && selected),
+        }];
+    }));
+}
+
+function mountStudio(host, commands, responses, observation = null, observationPalette = null) {
     const ns = "http://www.w3.org/2000/svg";
     const controller = new AbortController();
     const listen = (element, event, callback) =>
@@ -50,6 +120,7 @@ function mountStudio(host, commands, responses, observation = null) {
     let radius = 0.3;
     let hovered = null;
     let dirty = false;
+    let visitStyles = new Map();
     function button(container, label, callback) {
         const control = html("button",label);
         control.type = "button";
@@ -188,8 +259,12 @@ function mountStudio(host, commands, responses, observation = null) {
     const points = new Map();
     const nodeElements = new Map();
     let edgeElements = [];
+    function hasObservation() {
+        return visitStyles.size > 0 || (observation && Object.keys(observation).length > 0);
+    }
+
     function fit() {
-        canvas.classList.toggle("observation-canvas", Boolean(observation));
+        canvas.classList.toggle("observation-canvas", Boolean(hasObservation()));
         if (!state.nodes.length) {
             radius = 0.3;
             canvas.setAttribute("viewBox","-6 -4 12 8");
@@ -207,7 +282,7 @@ function mountStudio(host, commands, responses, observation = null) {
     }
 
     function fitObservationLabels() {
-        if (!observation || !state.nodes.length) return;
+        if (!hasObservation() || !state.nodes.length) return;
         const {x, y, width, height} = canvas.viewBox.baseVal;
         const bounds = vertices.getBBox();
         const left = Math.min(x, bounds.x - radius);
@@ -218,7 +293,8 @@ function mountStudio(host, commands, responses, observation = null) {
     }
 
     function observationStyle(id) {
-        return observation && Object.hasOwn(observation, id) ? observation[id] : null;
+        return visitStyles.get(id) ??
+            (observation && Object.hasOwn(observation, id) ? observation[id] : null);
     }
 
     function renderObservationLegend() {
@@ -227,20 +303,27 @@ function mountStudio(host, commands, responses, observation = null) {
         observationLegend.hidden = styles.length === 0;
         const roles = new Set();
         const statuses = new Set();
+        const eligibility = new Set();
         for (const style of styles) {
-            if (!roles.has(style.role_label)) {
-                const item = nodeLegend("observation", style.role_label);
-                item.style.setProperty("--observation-fill", style.color);
+            for (const legendRole of style.roles ?? [style]) {
+                if (roles.has(legendRole.role_label)) continue;
+                const item = nodeLegend("observation", legendRole.role_label);
+                item.style.setProperty("--observation-fill", legendRole.color);
                 observationLegend.append(item);
-                roles.add(style.role_label);
+                roles.add(legendRole.role_label);
             }
-            if (style.status_label && !statuses.has(style.status_label)) {
-                observationLegend.append(html("span", `${style.suffix.trim()} ${style.status_label}`));
-                statuses.add(style.status_label);
+            for (const status of style.statuses ?? [style]) {
+                if (!status.status_label || statuses.has(status.status_label)) continue;
+                observationLegend.append(html("span", `${status.suffix.trim()} ${status.status_label}`));
+                statuses.add(status.status_label);
             }
+            for (const item of style.eligibility ?? []) eligibility.add(item);
         }
         if (styles.some(style => style.selected)) {
             observationLegend.append(html("span", "[ ] Selected visit"));
+        }
+        for (const item of eligibility) {
+            observationLegend.append(html("span", `${item.symbol} ${item.label}`));
         }
     }
 
@@ -294,9 +377,10 @@ function mountStudio(host, commands, responses, observation = null) {
                 group.style.setProperty("--observation-stroke", style.strokecolor);
                 group.style.setProperty("--observation-width", style.strokewidth);
                 display += style.suffix;
-                if (style.selected) display = `[${display}]`;
-                const description = [node.label, style.role_label, style.status_label,
-                    style.selected ? "Selected visit" : ""].filter(Boolean).join(", ");
+                if (style.bracket ?? style.selected) display = `[${display}]`;
+                const details = style.details ?? [style.role_label, style.status_label,
+                    style.selected ? "Selected visit" : ""];
+                const description = [node.label, ...details].filter(Boolean).join(", ");
                 group.setAttribute("aria-label", description);
                 const title = svg("title");
                 title.textContent = description;
@@ -898,6 +982,9 @@ function mountStudio(host, commands, responses, observation = null) {
         const incoming = message.snapshot;
         if (incoming) {
             const refit = !state || state.nodes.length === 0 || message.imported;
+            const clearedVisits = visitStyles.size > 0 &&
+                (message.imported || incoming.semantic_revision !== state.semantic_revision);
+            if (clearedVisits) visitStyles.clear();
             if (message.imported) observation = null;
             if (observation) {
                 const currentIDs = new Set(incoming.nodes.map(node => node.id));
@@ -906,9 +993,9 @@ function mountStudio(host, commands, responses, observation = null) {
                 }
             }
             state = incoming;
-            if (refit) fit();
+            if (refit || clearedVisits) fit();
             render();
-            if (refit) fitObservationLabels();
+            if (refit || clearedVisits) fitObservationLabels();
         }
         if (message.request === latestPreview && latestPreview) {
             previewStatus.textContent = message.error || describe(message.preview);
@@ -997,8 +1084,22 @@ function mountStudio(host, commands, responses, observation = null) {
     }
     listen(canvas,"pointerup",event => release(event,false));
     listen(canvas,"pointercancel",event => release(event,true));
+    const workbench = host.closest(".dag-workbench-layout");
+    if (workbench && observationPalette) {
+        listen(workbench, "cw-observation-selection", event => {
+            if (!state || event.target.closest(".dag-workbench-layout") !== workbench) return;
+            const selection = event.detail;
+            if (!Array.isArray(selection?.visits)) return;
+            if (selection.visits.length && selection.semantic_revision != null &&
+                selection.semantic_revision !== state.semantic_revision) return;
+            visitStyles = observationVisitStyles(state.nodes, selection.visits, observationPalette);
+            fit();
+            render();
+            fitObservationLabels();
+        });
+    }
     listen(window,"resize",() => {
-        if (state && observation && !drag) {
+        if (state && hasObservation() && !drag) {
             fit();
             draw();
             fitObservationLabels();

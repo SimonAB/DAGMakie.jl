@@ -160,4 +160,14 @@ downloads describe the underlying graph. To save an annotated SVG, use
 `save("observation.svg", fig)` with the figure from `dagplot_temporal`.
 Call `close(server)` when finished.
 
+In the local CausalWorkbench drawer, choosing a subject and a target displays
+the mapped visits on the canvas. If several model times map to the same
+template node, its annotation lists the times individually. When a mapping
+omits a separate reference-record node, `ref.` beside the outcome node
+identifies the status of the record. Changing or clearing the mapping removes
+these annotations. The canvas receives the mapped node IDs and annotations
+for each model time. Brackets mark the visits selected for the target. When
+eligibility has been evaluated, ✓ and ⊘ mark whether a visit can supply an
+observed contribution to that target.
+
 The notation follows the book's [incomplete observation convention](https://simonab.github.io/causal-dynamics-book/concept-reference-tables.html#incomplete-observation-notation).

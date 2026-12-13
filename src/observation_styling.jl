@@ -67,3 +67,14 @@ function _observation_view(state::DAGState, observation, monochrome::Bool)
         )
     end)
 end
+
+function _observation_palette(monochrome::Bool)
+    roles = Dict(
+        role => observation_style(role; monochrome) for role in keys(_OBSERVATION_ROLES)
+    )
+    statuses = Dict(
+        status => observation_style(:record; status, monochrome) for status in keys(_OBSERVATION_STATUSES)
+    )
+    selected_width = observation_style(:record; selected = true, monochrome).strokewidth
+    return (; roles, statuses, selected_width)
+end
