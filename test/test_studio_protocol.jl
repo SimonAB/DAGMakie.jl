@@ -90,3 +90,30 @@ end
         @test occursin("ok", output)
     end
 end
+
+@testset "Workbench trajectory graph uses the readable Julia drawer" begin
+    ext = Base.get_extension(DAGMakie, :DAGMakieBonitoExt)
+    state = @dag begin
+        graph_kind = :digraph
+        A(t) → B(t)
+        A → I
+        I → B
+        C → A
+        C → B
+        exposure = A
+        outcome = B
+    end
+    for name in ("A", "B")
+        apply_command!(state, SetNodeMetadata(NodeID(name),
+            Dict(:referent_id => nothing, :value_representation => :trajectory)))
+    end
+    apply_command!(state, MoveNode(NodeID("I"), (1.82, -0.06)))
+    code = ext.studio_snapshot(ext.StudioSession(state)).julia.text
+    @test occursin("state = @dag begin", code)
+    @test occursin("A(t) → B(t)", code)
+    @test !occursin("AddNode", code)
+    @test to_julia_code(from_julia_code(code)) == to_julia_code(state)
+    @test_throws ArgumentError from_julia_code(replace(code, ":digraph" => "get_kind()"))
+    @test_throws ArgumentError from_julia_code(replace(code, ":trajectory" => "get_value()"))
+    @test_throws ArgumentError from_julia_code(replace(code, ":digraph" => ":dag", "B(t)" => "B(t+1)"))
+end

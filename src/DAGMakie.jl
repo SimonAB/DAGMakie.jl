@@ -78,6 +78,8 @@ include("smart.jl")
 include("temporal_smart.jl")
 include("dagplot.jl")
 include("dagplot_state.jl")
+include("path_graph.jl")
+export path_graph_data, dagplot_path_graph
 include("dagitty_io.jl")
 include("codegen.jl")
 include("julia_import.jl")

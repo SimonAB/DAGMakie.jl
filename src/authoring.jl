@@ -47,7 +47,8 @@ documents stay on [`from_dagitty`](@ref).
 
 Time-indexed endpoints write discrete-time structure in SSM form. `H(t) → S(t)`
 is a same-step edge (`lag = 0`); `H(t) → H(t+1)` and `S(t) → H(t+1)` are lag-1
-edges. Any positive lag upgrades `graph_kind` to `:digraph`. Offsets must use
+edges. A positive lag implies `:digraph`. Declare `graph_kind = :digraph` inside
+the block to retain a directed graph even without a positive lag. Offsets must use
 the literal index `t`, optionally plus or minus a non-negative integer literal
 (`t+1`, `t-1`). Bare names and time-indexed names must not be mixed on one
 arrow. Time indices set **edge lag only**; node `temporal_support` and related
@@ -91,7 +92,8 @@ macro dag(input)
     parsed = _parse_dag_block(block)
     return :(_authored_dag($(QuoteNode(parsed.labels)),
                           $(QuoteNode(parsed.arrows)),
-                          $(QuoteNode(parsed.query_roles))))
+                          $(QuoteNode(parsed.query_roles)),
+                          $(QuoteNode(parsed.graph_kind))))
 end
 
 """Resolve `@dag` input to a `:block` expression (string form rewrites `<->`)."""
@@ -142,6 +144,7 @@ function _parse_dag_block(block)
     declared = Set{String}()
     arrows = _DagArrow[]
     roles = Dict{Symbol, Tuple}()
+    graph_kind = nothing
 
     for statement in block.args
         statement isa LineNumberNode && continue
@@ -153,6 +156,13 @@ function _parse_dag_block(block)
         elseif Meta.isexpr(statement, :(=), 2)
             role, value = statement.args
             role isa Symbol || throw(ArgumentError("A @dag query role must be a bare name."))
+            if role === :graph_kind
+                isnothing(graph_kind) || throw(ArgumentError("Duplicate graph_kind declaration."))
+                value isa QuoteNode && value.value in (:dag, :digraph) ||
+                    throw(ArgumentError("graph_kind must be the literal :dag or :digraph."))
+                graph_kind = value.value
+                continue
+            end
             role in _DAG_AUTHORING_ROLES ||
                 throw(ArgumentError("Unknown @dag query role $(repr(role))."))
             haskey(roles, role) && throw(ArgumentError("Query role $role is already declared."))
@@ -179,7 +189,10 @@ function _parse_dag_block(block)
     query_roles = NamedTuple{_DAG_AUTHORING_ROLES}(
         Tuple(get(roles, role, ()) for role in _DAG_AUTHORING_ROLES),
     )
-    return (; labels = Tuple(unique!(labels)), arrows = Tuple(arrows), query_roles)
+    timed = any(arrow -> something(arrow.lag, 0) > 0, arrows)
+    timed && graph_kind === :dag && throw(ArgumentError("Positive lags require graph_kind = :digraph."))
+    return (; labels = Tuple(unique!(labels)), arrows = Tuple(arrows), query_roles,
+            graph_kind = something(graph_kind, timed ? :digraph : :dag))
 end
 
 function _dag_authoring_label(value)
@@ -306,9 +319,8 @@ function _dag_authoring_chain(statement)
     ))
 end
 
-function _authored_dag(labels, arrows, query_roles)
-    needs_digraph = any(arrow -> something(arrow.lag, 0) > 0, arrows)
-    state = DAGState(; graph_kind=needs_digraph ? :digraph : :dag)
+function _authored_dag(labels, arrows, query_roles, graph_kind)
+    state = DAGState(; graph_kind)
     for label in labels
         apply_command!(state, AddNode(NodeID(label), label))
     end

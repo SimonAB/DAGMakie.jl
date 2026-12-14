@@ -104,10 +104,11 @@ An inline legend below the canvas summarises node and path conventions:
 
 Open **Graph code** to inspect or edit the graph as **Julia** (default) or
 **DAGitty** syntax and apply changes back to the canvas. The Julia panel prefers
-a readable `@dag begin … end` script plus `MoveNode` layout lines when the graph
-is structure-and-roles only, and falls back to the validated `AddNode` /
-`AddEdge` command form when metadata, estimands, or other edge types need a full
-round-trip. Julia retains the selected target estimand; DAGitty import starts
+a readable `@dag begin … end` script followed by `SetNodeMetadata` and
+`MoveNode` commands. An explicit `graph_kind = :digraph` preserves a directed
+graph without positive lags. The panel uses the validated command form for
+features outside this syntax, including edge metadata and non-default
+estimands. Julia retains the selected target estimand; DAGitty import starts
 with the total effect. Loading `CairoMakie` enables one-click **SVG** and
 **PDF** downloads preserving the exact canvas layout.
 

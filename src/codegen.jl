@@ -136,7 +136,6 @@ function _dag_codegen_capable(state::DAGState)
     for id in state.semantics.order
         node = state.semantics.nodes[id]
         node.label == id.value || return false
-        isempty(node.metadata) || return false
         # Latent display type is fine when the latent query role also lists the node;
         # other specialised display types need the command API.
         if node.node_type === Latent
@@ -152,12 +151,24 @@ end
 
 function _codegen!(io, state, ::Val{:dag})
     _dag_codegen_capable(state) || throw(ArgumentError(
-        "@dag export supports directed / bidirected structure and query roles only; use target=:dagmakie for metadata, estimands, or other edge types.",
+        "@dag export supports directed / bidirected structure and query roles only; use target=:dagmakie for edge metadata, estimands, or other edge types.",
     ))
     println(io, "using DAGMakie")
     println(io)
     println(io, "state = @dag begin")
-    touched = Set{String}()
+    sem = state.semantics
+    if sem.graph_kind === :digraph && !any(e -> something(e.lag, 0) > 0, sem.edges)
+        println(io, "    graph_kind = :digraph")
+    end
+    # The macro assigns indices in first-appearance order. Declare nodes up
+    # front only when printing arrows first would change the graph indices.
+    encountered = unique([id for e in sem.edges for id in (e.src, e.dst)])
+    declare_all = encountered != sem.order[1:length(encountered)]
+    if declare_all
+        for id in sem.order
+            println(io, "    ", _dag_codegen_name(id))
+        end
+    end
     for edge in state.semantics.edges
         src = _dag_codegen_endpoint(edge.src, edge.lag, :source)
         dst = _dag_codegen_endpoint(edge.dst, edge.lag, :target)
@@ -166,11 +177,11 @@ function _codegen!(io, state, ::Val{:dag})
         else
             println(io, "    $src → $dst")
         end
-        push!(touched, edge.src.value, edge.dst.value)
     end
-    for id in state.semantics.order
-        id.value in touched && continue
-        println(io, "    $(_dag_codegen_name(id))")
+    if !declare_all
+        for id in sem.order[length(encountered)+1:end]
+            println(io, "    ", _dag_codegen_name(id))
+        end
     end
     for role in _DAG_AUTHORING_ROLES
         ids = getproperty(state.query, role)
@@ -183,6 +194,12 @@ function _codegen!(io, state, ::Val{:dag})
         end
     end
     println(io, "end")
+    for id in sem.order
+        metadata = sem.nodes[id].metadata
+        isempty(metadata) && continue
+        println(io, "apply_command!(state, SetNodeMetadata(NodeID(", repr(id.value),
+                "), ", _julia_literal(metadata), "))")
+    end
     # Layout stays outside `@dag`: same pattern as lecture demos (structure, then MoveNode).
     if !isempty(state.semantics.order)
         println(io)
@@ -202,7 +219,7 @@ _codegen!(io, state, ::Val{T}) where {T} =
 Generate Julia source for the current graph.
 
 - `:dag` — readable [`@dag`](@ref) block (structure and query roles), followed by
-  [`MoveNode`](@ref) lines for canvas layout. Preferred for teaching and the Graph
+  `SetNodeMetadata` for node attributes and [`MoveNode`](@ref) lines for canvas layout. Preferred for teaching and the Graph
   Studio code panel when the graph fits that language.
 - `:dagmakie` — validated command script (`AddNode` / `AddEdge` / `SetQuery`) that
   round-trips positions, metadata, estimands and specialised display types.

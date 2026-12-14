@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+### Added
+
+- Graph Studio exports trajectory graphs as readable `@dag` declarations. Explicit `graph_kind = :digraph` preserves directed graphs without positive lags. The restricted importer accepts literal node metadata and layout commands.
+- Display process, interval and visit graphs with `dagplot_path_graph`. Identification remains in CausalDynamics.
+
 ## 0.4.10 - 2026-12-13
 
 ### Added

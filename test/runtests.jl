@@ -9,6 +9,7 @@ import CausalDynamics
 using Makie: Point2f
 
 @testset "DAGMakie.jl" begin
+    include("test_path_graph.jl")
     include("test_types.jl")
     include("test_state.jl")
     include("test_io.jl")

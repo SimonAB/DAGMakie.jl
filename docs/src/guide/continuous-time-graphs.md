@@ -73,3 +73,32 @@ establish identification.
 
 See [time-indexed and mixed temporal layouts](skeletons_and_time.md) for
 display conventions when plotting time-indexed nodes.
+
+## Nonlinear path graph adapters
+
+`dagplot_path_graph(CausalDynamics.path_graph(model))` draws the supplied process graph;
+`CausalDynamics.path_graph(time_split(model, partition))`, `CausalDynamics.path_graph(subsample(model, times))`
+and `CausalDynamics.path_graph(marginalise(model, eliminated))` use the same display adapter
+for the DSCM transformations of
+[Boeken & Mooij, Definitions 10–13](https://arxiv.org/html/2406.01161v4#S5).
+Node glyphs follow `value_representation`, independently of referent identity
+and temporal multiplicity. Colours distinguish strongly connected components.
+Pass `witness=report.walk` or `blocked=[...]` to mark vertices from an externally
+checked separation report. These annotations do not perform separation tests.
+For example, draw the original graph, the augmented graph for a proposed
+exchange and the acyclification separately. Only the original graph represents
+the generating mechanisms.
+
+```julia
+using DAGMakie, CausalDynamics, CairoMakie
+pg = CausalDynamics.path_graph(dscm_example())
+rule = check_do_rule(pg, PathEffectQuery(outcome=:P, intervention=:I), 2)
+dagplot_path_graph(pg)
+dagplot_path_graph(CausalDynamics.path_graph(pg, rule); witness=rule.separation.walk)
+dagplot_path_graph(CausalDynamics.path_graph(pg, acyclify(pg)))
+```
+
+```@docs
+path_graph_data
+dagplot_path_graph
+```

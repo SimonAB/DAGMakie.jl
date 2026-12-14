@@ -112,20 +112,25 @@ function _julia_import_uses_dagmakie(expression)
     return false
 end
 
-"""Parse `apply_command!(state, MoveNode(NodeID(\"X\"), (x, y)))` (bare or qualified)."""
-function _read_julia_move_command(expression)
-    _, fields = _unpack_apply_command(expression, (:MoveNode,); allow_bare=true)
+"""Parse metadata updates or `apply_command!(state, MoveNode(NodeID(\"X\"), (x, y)))` (bare or qualified)."""
+function _read_julia_dag_command(expression)
+    command, fields = _unpack_apply_command(expression, (:MoveNode, :SetNodeMetadata); allow_bare=true)
     positional, keywords = _read_julia_arguments(collect(fields))
     isempty(keywords) || _julia_import_error()
     length(positional) == 2 || _julia_import_error()
-    id, position = positional
+    id, value = positional
     id isa NodeID || _julia_import_error()
+    if command === :SetNodeMetadata
+        value isa Dict{Symbol,Any} || _julia_import_error()
+        return SetNodeMetadata(id, value)
+    end
+    position = value
     position isa Tuple && length(position) == 2 || _julia_import_error()
     all(x -> x isa Real, position) || _julia_import_error()
     return MoveNode(id, (Float64(position[1]), Float64(position[2])))
 end
 
-"""Read a `state = @dag begin … end` export, optionally followed by `MoveNode` layout lines."""
+"""Read a `state = @dag begin … end` export, optionally followed by metadata and layout commands."""
 function _read_julia_dag_state(code)
     length(code) >= 2 || _julia_import_error()
     _julia_import_uses_dagmakie(first(code)) || _julia_import_error()
@@ -150,9 +155,9 @@ function _read_julia_dag_state(code)
         _julia_import_error()
     end
     parsed = _parse_dag_block(block)
-    state = _authored_dag(parsed.labels, parsed.arrows, parsed.query_roles)
+    state = _authored_dag(parsed.labels, parsed.arrows, parsed.query_roles, parsed.graph_kind)
     for statement in @view code[3:end]
-        apply_command!(state, _read_julia_move_command(statement))
+        apply_command!(state, _read_julia_dag_command(statement))
     end
     empty!(state.history.undo)
     return state
@@ -213,7 +218,7 @@ end
 
 Read Julia source from [`to_julia_code`](@ref). Accepts the command script
 (`target=:dagmakie`) and the readable `@dag` export (`target=:dag`), including an
-optional trailing [`MoveNode`](@ref) layout block. Both paths use the restricted
+optional trailing `SetNodeMetadata` and [`MoveNode`](@ref) commands. Both paths use the restricted
 declaration / literal readers — browser text is never evaluated as arbitrary
 Julia. A new graph is returned with an empty undo history.
 

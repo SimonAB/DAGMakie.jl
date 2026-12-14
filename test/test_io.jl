@@ -233,6 +233,6 @@ end
     rich = deepcopy(state)
     apply_command!(rich, AddNode(NodeID("meta"), "meta";
         metadata=Dict(:note => "x")))
-    @test_throws ArgumentError to_julia_code(rich; target=:dag)
+    @test from_julia_code(to_julia_code(rich; target=:dag)).semantics.nodes[NodeID("meta")].metadata == Dict(:note => "x")
     @test occursin("AddNode", to_julia_code(rich; target=:dagmakie))
 end

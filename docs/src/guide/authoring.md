@@ -134,11 +134,29 @@ retain complete declaration provenance; inspection must not reconstruct it.
 ### Julia Graph code
 
 [`to_julia_code`](@ref) with `target=:dag` reprints an editable state as the same
-`@dag begin … end` surface (structure and query roles), then [`MoveNode`](@ref)
-lines for canvas layout — layout stays outside the declaration language, as in
-lecture demos. Graph Studio’s Julia panel uses that target when it can, and
-falls back to `target=:dagmakie` (`AddNode` / `AddEdge` commands) for metadata,
-estimands, or other edge types. [`from_julia_code`](@ref) reads both forms.
+`@dag begin … end` declaration used for structure and query roles. For example,
+a trajectory graph can retain its directed graph semantics even when no edge
+has a positive lag.
+
+```@example authoring
+trajectory = @dag begin
+    graph_kind = :digraph
+    A(t) → B(t)
+    exposure = A
+    outcome = B
+end
+apply_command!(trajectory, SetNodeMetadata(NodeID("A"),
+    Dict(:value_representation => :trajectory)))
+source = to_julia_code(trajectory; target=:dag)
+@assert to_julia_code(from_julia_code(source)) == to_julia_code(trajectory)
+print(source)
+```
+
+The Julia drawer writes node attributes with `SetNodeMetadata` and positions
+with [`MoveNode`](@ref) after the declaration. It uses the full command form
+for edge metadata, distinct identifiers and labels, specialised node types,
+intervention previews and non-default estimands. [`from_julia_code`](@ref)
+reads both forms.
 
 ### DAGitty
 
