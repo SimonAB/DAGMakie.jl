@@ -4,8 +4,9 @@
 Visual grammar helpers for interactions (IDAGs) and DiD SWIGs.
 
 These helpers are **display-only**. Modifier edges and effect-measure nodes do
-not change d-separation; SWIG fixed halves are drawn for pedagogy, not for
-identification algorithms.
+not change d-separation; SWIG fixed halves follow
+[Richardson & Robins (2013)](https://csss.uw.edu/files/working-papers/2013/wp128.pdf) and are drawn for
+pedagogy, not for identification algorithms.
 """
 
 using Makie: Figure, Axis, Point2f
@@ -184,7 +185,8 @@ end
 """
     did_2x2_swig_spec(; labels)
 
-SWIG under ``do(A₁ = 0)`` for the untreated world used by parallel trends.
+SWIG under ``do(A₁ = 0)`` for the untreated world used by parallel trends
+([Richardson & Robins 2013](https://csss.uw.edu/files/working-papers/2013/wp128.pdf)).
 
 Nodes (default order): ``G``, ``U``, ``Y₀``, ``Y₁(0)``, ``A₁``, ``a=0``.
 Incoming edges stay on the random half ``A₁``; outflows leave from the fixed

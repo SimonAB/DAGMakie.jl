@@ -3,7 +3,9 @@
 """
 Intervention (`do(·)`) support for causal DAGs.
 
-Pearl's do-calculus: graph surgery, intervention plots, and `do(X)` labels.
+Display-only graph surgery under Pearl's do-operator
+([Pearl 1995](https://doi.org/10.1093/biomet/82.4.669)): mutilated graphs,
+intervention plots, and `do(X)` labels. Not an identification API.
 """
 
 using Graphs: AbstractGraph, SimpleDiGraph, nv, ne, add_edge!, rem_edge!,

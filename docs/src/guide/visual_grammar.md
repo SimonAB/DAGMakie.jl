@@ -12,7 +12,7 @@ hollow latents.
 ## Terms
 
 - **SWIG** (single-world intervention graph; Richardson & Robins, 2013,
-  [arXiv:1201.5658](https://arxiv.org/abs/1201.5658)): under ``do(A = a)``, the
+  [CSSS Working Paper 128](https://csss.uw.edu/files/working-papers/2013/wp128.pdf)): under ``do(A = a)``, the
   intervened node is drawn as a split — a random half ``A`` that still receives
   incoming edges, and a fixed half ``a`` from which outgoing edges leave.
   Counterfactual labels such as ``Y(0)`` live on this graph; the factual DAG

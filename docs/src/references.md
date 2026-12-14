@@ -23,7 +23,7 @@ where present.
 
 ## SWIGs and interaction diagrams
 
-- Richardson, T. S., & Robins, J. M. (2013). Single world intervention graphs (SWIGs): A unification of the counterfactual and graphical approaches to causality. [arXiv:1201.5658](https://arxiv.org/abs/1201.5658) — key `richardson2013single` (split-node intervention grammar for `dagplot_did_swig` and `SwigFixed`)
+- Richardson, T. S., & Robins, J. M. (2013). Single world intervention graphs (SWIGs): A unification of the counterfactual and graphical approaches to causality. [CSSS Working Paper 128](https://csss.uw.edu/files/working-papers/2013/wp128.pdf) — key `richardson2013single` (split-node intervention grammar for `dagplot_did_swig` and `SwigFixed`)
 
 ## Continuous-time graphs
 

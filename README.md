@@ -235,7 +235,7 @@ the following papers:
 - Pearl (2009). *Causality* (2nd ed.). Cambridge University Press — structural diagrams and display-only `do(·)` surgery
 - Textor, van der Zander, Gilthorpe, Liśkiewicz & Ellison (2016). Robust causal inference using directed acyclic graphs: the R package ‘dagitty’. *International Journal of Epidemiology*. [doi:10.1093/ije/dyw341](https://doi.org/10.1093/ije/dyw341) — ancestor / role colouring
 - Cinelli, Forney & Pearl (2024). A crash course in good and bad controls. *Sociological Methods & Research*. [doi:10.1177/00491241221099552](https://doi.org/10.1177/00491241221099552) — good-control vs estimand-path layouts
-- Richardson & Robins (2013). Single world intervention graphs. [arXiv:1201.5658](https://arxiv.org/abs/1201.5658) — SWIG visual grammar
+- Richardson & Robins (2013). Single world intervention graphs. [CSSS Working Paper 128](https://csss.uw.edu/files/working-papers/2013/wp128.pdf) — SWIG visual grammar
 
 Related software: [GraphMakie.jl](https://github.com/MakieOrg/GraphMakie.jl),
 [Makie.jl](https://github.com/MakieOrg/Makie.jl),
