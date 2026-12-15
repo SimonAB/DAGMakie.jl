@@ -88,6 +88,7 @@ include("tldraw_io.jl")
 include("identification_query.jl")
 include("studio.jl")
 include("visual_grammar.jl")
+include("hierarchical_layout.jl")
 
 # =============================================================================
 # Exports
@@ -123,6 +124,7 @@ export FIT_NODE_LABEL_PADDING, FIT_NODE_MIN_SIZE, FIT_NODE_RECT_ASPECT, FIT_NODE
 export CurvedEdge, DEFAULT_EDGE_BOW
 export DAGLayoutResult, classify_graph_kind, compute_graph_layout, feedback_edge_mask, edge_waypoint_vector, count_layered_crossings
 export time_indexed_layout, dagplot_time_indexed, temporal_layout, dagplot_temporal
+export hierarchical_plate_layout, dagplot_hierarchical, dagplot_hierarchical!
 export interval_summary_node_marker, marker_for_value_representation
 
 # Themes and styling
