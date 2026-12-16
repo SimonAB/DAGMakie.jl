@@ -4,6 +4,8 @@
 CurrentModule = DAGMakie
 ```
 
+`DAGMakie.jl` is part of the [CDCS](https://simonab.github.io/cdcs/) suite of Julia packages for causal inference in dynamical and complex systems.
+
 ```@docs
 DAGMakie
 ```
