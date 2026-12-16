@@ -8,6 +8,7 @@ CurrentModule = DAGMakie
 
 ```@docs
 compute_graph_layout
+hierarchical_plate_layout
 DAGLayoutResult
 classify_graph_kind
 feedback_edge_mask

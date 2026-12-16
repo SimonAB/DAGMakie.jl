@@ -214,3 +214,19 @@ fig = with_theme(dag_theme()) do
 end
 fig
 ```
+
+## Display a CausalDynamics identification result
+
+When CausalDynamics and DAGMakie are loaded, call
+`CausalDynamics.plot_identification_result(g, result; node_names)` on the
+graph used to establish the result. Use the same index-to-name map as
+`identify`. For an unrolled temporal graph, construct that map with
+`Symbol(temporal_node_label(unrolling, i))` for each vertex `i`.
+
+Blue marks treatment and red marks outcome. Green marks an adjustment variable.
+Gold marks a mediator. Purple marks an intermediate confounder or a declared
+proximal latent variable. Orange marks an instrument or treatment-inducing
+proxy and teal marks a domain node or an outcome-inducing proxy. Read the colour
+alongside the strategy and identification status in the title. Query roles
+can be shown for failed identification, while the status records the result
+of the graphical check. See the [CausalDynamics plotting API](https://simonab.github.io/CausalDynamics.jl/dev/api/utils/).

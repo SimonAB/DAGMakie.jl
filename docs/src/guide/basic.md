@@ -317,3 +317,34 @@ fig, ax, p = dagplot(g,
 )
 fig
 ```
+
+## Draw clustered units in plates
+
+In a study with a shared site effect, draw a plate for each measured unit and
+place the site variable above the plates. The arrows retain their usual
+meaning. Plate membership arranges vertices visually and leaves the graph's
+edges and statistical assumptions as supplied by the caller.
+
+```@example
+using DAGMakie, CairoMakie, Graphs
+
+g = SimpleDiGraph(5)
+for (src, dst) in [(1, 3), (1, 5), (2, 3), (4, 5)]
+    add_edge!(g, src, dst)
+end
+group = [nothing, 1, 1, 2, 2]
+fig, _, _ = dagplot_hierarchical(
+    g, group;
+    labels = ["Site", "A₁", "Y₁", "A₂", "Y₂"],
+    group_labels = Dict(1 => "Unit 1", 2 => "Unit 2"),
+    plate_padding = 0.55,
+)
+fig
+```
+
+Use [`hierarchical_plate_layout`](@ref) to inspect positions and group bounds
+directly. For an explicit `HierarchicalUnrolling`, load CausalDynamics to
+enable `dagplot_hierarchical(unrolling; by = :unit)`. Choose `by = :cluster`
+to include the shared cluster node and its units in one plate per cluster.
+The layout accepts one membership per vertex. Use a small unrolling to inspect
+cross-unit edges before extending the model to the full cohort.

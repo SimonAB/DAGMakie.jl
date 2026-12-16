@@ -58,9 +58,12 @@ function hierarchical_plate_layout(
     pad = Float64(plate_padding)
     gap = Float64(plate_gap)
     ggap = Float64(global_gap)
-    pad > 0 || throw(ArgumentError("plate_padding must be > 0; got $plate_padding"))
-    gap >= 0 || throw(ArgumentError("plate_gap must be >= 0; got $plate_gap"))
-    ggap > 0 || throw(ArgumentError("global_gap must be > 0; got $global_gap"))
+    isfinite(pad) && pad > 0 || throw(ArgumentError("plate_padding must be finite and positive; got $plate_padding"))
+    isfinite(gap) && gap >= 0 || throw(ArgumentError("plate_gap must be finite and non-negative; got $plate_gap"))
+    isfinite(ggap) && ggap > 0 || throw(ArgumentError("global_gap must be finite and positive; got $global_gap"))
+    isfinite(layer_gap) && layer_gap > 0 || throw(ArgumentError("layer_gap must be finite and positive"))
+    isfinite(node_gap) && node_gap > 0 || throw(ArgumentError("node_gap must be finite and positive"))
+    orientation in (:lr, :rl, :tb, :bt) || throw(ArgumentError("orientation must be :lr, :rl, :tb or :bt"))
 
     n = Graphs.nv(g)
     PlateEntry = NamedTuple{
@@ -181,8 +184,7 @@ function _normalize_plate_groups(groups, n::Int)
         length(groups) == n || throw(ArgumentError(
             "groups length ($(length(groups))) must equal graph vertex count ($n)",
         ))
-        for i in 1:n
-            val = groups[i]
+        for (i, val) in enumerate(groups)
             membership[i] = (val === nothing || ismissing(val)) ? nothing : val
         end
     elseif groups isa AbstractDict

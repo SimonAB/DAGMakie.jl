@@ -95,6 +95,9 @@ using Graphs: SimpleDiGraph, SimpleGraph, add_edge!, nv
         @test length(all_global.positions) == nv(g)
 
         # Validation errors
+        @test_throws ArgumentError hierarchical_plate_layout(g, dict_groups; orientation = :unknown)
+        @test_throws ArgumentError hierarchical_plate_layout(g, dict_groups; plate_padding = Inf)
+        @test_throws ArgumentError hierarchical_plate_layout(g, dict_groups; node_gap = NaN)
         @test_throws ArgumentError hierarchical_plate_layout(g, [1, 2])
         @test_throws ArgumentError hierarchical_plate_layout(g, dict_groups; plate_padding = 0.0)
         @test_throws ArgumentError hierarchical_plate_layout(g, dict_groups; plate_gap = -0.1)
