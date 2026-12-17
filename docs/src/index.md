@@ -4,7 +4,30 @@
 CurrentModule = DAGMakie
 ```
 
-`DAGMakie.jl` is part of the [CDCS](https://simonab.github.io/cdcs/) suite of Julia packages for causal inference in dynamical and complex systems.
+```@raw html
+<div class="cdcs-suite-banner">
+  <div class="cdcs-suite-top">
+    <span class="cdcs-suite-kicker">CDCS Suite · Julia General Registry</span>
+    <div class="cdcs-badges">
+      <span class="cdcs-badge cdcs-badge-visualisation">Visualisation</span>
+    </div>
+  </div>
+  <p><strong>DAGMakie.jl</strong> is part of the <a href="https://simonab.github.io/cdcs/">CDCS</a> suite of Julia packages for causal inference in dynamical and complex systems. It renders publication-ready causal DAGs, temporal unrollings, hierarchical plates, and interactive Graph Studio canvases in Makie.</p>
+  <div class="cdcs-suite-links">
+    <a class="cdcs-suite-portal" href="https://simonab.github.io/cdcs/">CDCS Portal →</a>
+    <a href="https://simonab.github.io/CausalDynamics.jl/dev/">CausalDynamics.jl</a>
+    <a href="https://simonab.github.io/CausalTargeted.jl/dev/">CausalTargeted.jl</a>
+    <a href="https://simonab.github.io/CausalMediation.jl/dev/">CausalMediation.jl</a>
+    <a href="https://simonab.github.io/CausalWorkbench.jl/dev/">CausalWorkbench.jl</a>
+    <a href="https://simonab.github.io/causal-dynamics-book/">CDCS Book</a>
+  </div>
+</div>
+
+<div class="cdcs-install-box">
+  <div class="cdcs-install-header"><span>Julia REPL · Install</span><span>Julia 1.13+</span></div>
+  <pre><code>using Pkg; Pkg.add("DAGMakie")</code></pre>
+</div>
+```
 
 ```@docs
 DAGMakie
@@ -15,14 +38,41 @@ time-evolving biological systems using Makie, making confounders, mediators,
 unmeasured variables, interventions, and temporal structure explicit before
 fitting a statistical model.
 
-**Deciding which diagram fits your study?** See
-[Choosing a diagram](orientation.md) to match your biological question or study
-design to the right graph type and helper.
+```@raw html
+<div class="cdcs-card-grid">
+  <div class="cdcs-card">
+    <span class="cdcs-card-kicker">Orientation</span>
+    <div class="cdcs-card-title">Choosing a diagram</div>
+```
 
-**Drawing your first intervention?** Work through the [observational and
-intervention graphs tutorial](tutorial-causal-diagrams.md), then use the
-[intervention guide](guide/interventions.md) to interpret the diagrams and the
-[API reference](api/highlighting_and_do.md) to check graph and plot behaviour.
+Match your biological question or study design to the right graph type and helper.
+
+[Choosing a diagram →](orientation.md)
+
+```@raw html
+  </div>
+  <div class="cdcs-card">
+    <span class="cdcs-card-kicker">First Diagram</span>
+    <div class="cdcs-card-title">Observational &amp; intervention graphs</div>
+```
+
+Draw your first causal diagram and compare pre- and post-intervention structure.
+
+[Start the tutorial →](tutorial-causal-diagrams.md)
+
+```@raw html
+  </div>
+  <div class="cdcs-card">
+    <span class="cdcs-card-kicker">Reference</span>
+    <div class="cdcs-card-title">Interventions &amp; API</div>
+```
+
+Read the [intervention guide](guide/interventions.md) and the [API reference](api/highlighting_and_do.md) for graph and plot behaviour.
+
+```@raw html
+  </div>
+</div>
+```
 
 DAGMakie plots directed acyclic, directed cyclic, and mixed causal graphs with
 Makie, building on [GraphMakie.jl](https://github.com/MakieOrg/GraphMakie.jl).

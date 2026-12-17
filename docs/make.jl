@@ -16,7 +16,7 @@ makedocs(
     format = Documenter.HTML(
         prettyurls = get(ENV, "CI", nothing) == "true",
         canonical = "https://simonab.github.io/DAGMakie.jl",
-        assets = String[],
+        assets = ["assets/cdcs.css"],
         example_size_threshold = 0,  # always write @example figures to files
     ),
     pages = [
