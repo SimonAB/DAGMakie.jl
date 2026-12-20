@@ -41,7 +41,6 @@ function _dagplot_core!(ax, g::Graphs.AbstractGraph;
     nlabels_align = DEFAULT_LABEL_ALIGN,
     auto_align_labels = false,
     label_obstacle_graph = nothing,
-    auto_align_graph = nothing,
     fit_node_size_to_labels = true,
     nlabels_distance = nothing,
     nlabels_fontsize = nothing,

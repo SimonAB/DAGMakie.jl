@@ -51,19 +51,4 @@
         @test roles[4] == SmartIrrelevant
         @test smart_label_color(SmartIrrelevant) == :black
     end
-
-    @testset "smart + auto_align uses dark outer labels" begin
-        g, labels = confounding_graph(["Z", "X", "Y"])
-        fig, ax, p = dagplot(
-            g;
-            color_by = :adjustment,
-            exposure = 2,
-            outcome = 3,
-            adjustment = Set([1]),
-            labels = labels,
-            label_position = :outer,
-        )
-        @test fig isa Figure
-        @test p[:nlabels_color][] == OUTER_LABEL_COLOR
-    end
 end

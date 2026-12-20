@@ -243,16 +243,6 @@ function smart_style_for_graph(
 end
 
 """
-    resolve_smart_mode(smart) -> Union{Nothing, Symbol}
-
-Deprecated: use [`resolve_color_by`](@ref). Normalise a colouring keyword to
-`nothing` (off) or a mode symbol.
-"""
-function resolve_smart_mode(smart)
-    return resolve_color_by(; color_by = smart)
-end
-
-"""
     apply_smart_kwargs(g; color_by, exposure, outcome, adjustment, kwargs...)
 
 If `color_by` is enabled, merge dagitty-style colours into keyword args for

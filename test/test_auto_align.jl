@@ -170,7 +170,8 @@ using Makie: Point2f
 
     @testset "dagplot outer labels" begin
         g, labels = confounding_graph(["Z", "X", "Y"])
-        fig, ax, p = dagplot(g; labels = labels, label_position = :outer)
+        # Default label_position is :outer
+        fig, ax, p = dagplot(g; labels = labels)
         @test fig isa Figure
         @test p[:nlabels_distance][] == OUTER_LABEL_DISTANCE
         @test p[:nlabels_color][] == OUTER_LABEL_COLOR
@@ -183,6 +184,19 @@ using Makie: Point2f
             node_size = 30,
         )
         @test all(==(30), p2[:node_size][])
+
+        # Smart colouring + outer labels keeps dark outer label colour
+        fig3, ax3, p3 = dagplot(
+            g;
+            color_by = :adjustment,
+            exposure = 2,
+            outcome = 3,
+            adjustment = Set([1]),
+            labels = labels,
+            label_position = :outer,
+        )
+        @test fig3 isa Figure
+        @test p3[:nlabels_color][] == OUTER_LABEL_COLOR
     end
 
     @testset "label_position=:inner consistency" begin

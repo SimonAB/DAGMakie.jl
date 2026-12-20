@@ -2,8 +2,6 @@
 
 """Public `dagplot` / `dagplot!` entry points for `AbstractGraph`."""
 
-# SPDX-License-Identifier: MIT
-
 """
 Main dagplot recipe for DAG visualisation.
 
