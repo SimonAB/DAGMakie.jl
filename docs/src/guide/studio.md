@@ -251,7 +251,7 @@ token cannot view or edit the room.
   `WorkbenchAgentSession(state; data = df)` and serve all 16 validated tools
   over newline-delimited JSON-RPC 2.0 / MCP via `serve_mcp_stdio(session)`.
 
-See [Roadmap](@ref) for the full ecosystem architecture.
+See [Architecture](@ref) for how the packages divide the work.
 
 ```@docs
 dag_studio

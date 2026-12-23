@@ -208,14 +208,6 @@ fig = dagplot_do_comparison(derive_graph(model).graph, Do(:X); labels = ["Z", "X
 - [Stress validation](https://github.com/SimonAB/CausalTargeted.jl/blob/main/STRESS.md) — Quarto notebook ([qmd](https://github.com/SimonAB/CausalTargeted.jl/blob/main/docs/stress/stress_validation.qmd)); toy identify → `dagplot`; [Documenter](https://simonab.github.io/CausalTargeted.jl/dev/stress_validation/)
 - [CDCS book](https://simonab.github.io/causal-dynamics-book/) — narrative figures in context
 
-## Roadmap
-
-Phases 1–4 are complete (layouts, themes, bidirected edges, path highlighting,
-display-only interventions, optional CausalInference extension). Remaining:
-
-- [x] CausalDynamics.jl package extension (shipped in CausalDynamics.jl as `CausalDynamicsDAGMakieExt`: `plot_causal_graph`, `plot_backdoor_paths`, `dagplot_temporal`)
-- [ ] Direct plotting of SCM types (`GraphSCM`, …)
-
 ## Acknowledgements
 
 Developed in the [CDCS Julia package set](https://github.com/SimonAB/causal-dynamics-book/tree/main/packages).

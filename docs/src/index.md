@@ -159,7 +159,7 @@ fig
 
 - **Guides:** [Choosing a diagram](orientation.md) · [Getting Started](getting-started.md) · [Basic plotting](guide/basic.md) · [Graph studio](guide/studio.md) · [Authoring & interchange](guide/authoring.md) · [Node types & styling](guide/styling.md) · [Visual grammar](guide/visual_grammar.md) · [Skeletons & time](guide/skeletons_and_time.md) · [Continuous-time graphs](guide/continuous-time-graphs.md) · [Bidirected edges](guide/bidirected.md) · [Causal highlighting](guide/causal.md) · [Interventions](guide/interventions.md)
 - **API Reference:** [Overview](api.md) · [Plotting](api/plotting.md) · [Specs & graphs](api/specs_and_graphs.md) · [Highlighting & interventions](api/highlighting_and_do.md) · [Temporal & skeletons](api/temporal_and_skeletons.md) · [Layout & themes](api/layout_and_themes.md)
-- **Architecture & Validation:** [Scope & boundaries](scope.md) · [Roadmap](roadmap.md) · [Terminology](terminology.md) · [Ecosystem comparison](comparison.md) · [References](references.md)
+- **Architecture & Validation:** [Scope & boundaries](scope.md) · [Architecture](architecture.md) · [Terminology](terminology.md) · [Ecosystem comparison](comparison.md) · [References](references.md)
 
 ```@contents
 Pages = [
@@ -177,7 +177,7 @@ Pages = [
     "guide/interventions.md",
     "api.md",
     "scope.md",
-    "roadmap.md",
+    "architecture.md",
     "terminology.md",
     "comparison.md",
     "references.md",

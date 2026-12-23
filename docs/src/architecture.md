@@ -1,4 +1,4 @@
-# Roadmap
+# Architecture
 
 DAGMakie.jl is the graphical and interactive foundation of the CDCS
 [Causal Workbench RFC](https://github.com/SimonAB/causal-dynamics-book/blob/main/packages/CAUSAL_WORKBENCH_RFC.md).
@@ -7,7 +7,7 @@ command bus from replaceable views: a 60fps browser SVG studio for direct
 manipulation, `DAGMakie` + `CairoMakie` for publication figures, and pluggable
 Makie panes for dynamical and statistical outputs.
 
-## Phase 0 & Phase 1 — Interactive DAG Studio (implemented in DAGMakie.jl)
+## Interactive DAG studio (`DAGMakie.jl`)
 
 Core static plotting remains lean (`Graphs`, `Makie`, `GraphMakie`); studio
 and identification features activate through optional package extensions.
@@ -30,7 +30,7 @@ and identification features activate through optional package extensions.
 - **Reproducibility & export:** bidirectional **Julia** (default) and
   **DAGitty** code drawer, plus one-click `CairoMakie` SVG and PDF export.
 
-## Phase 2 — Time-Scrubber & Executable Dynamics (implemented in `CausalWorkbench.jl`)
+## Temporal unrolling and executable dynamics (`CausalWorkbench.jl`)
 
 Higher-level dynamical and estimation layers live in the companion
 [CausalWorkbench.jl](https://simonab.github.io/CausalWorkbench.jl/dev/) package,
@@ -50,7 +50,7 @@ dependencies.
   Tufte-style per-variable sparklines with strict non-descendant invariance
   badges and unit-level shared-`U` counterfactuals.
 
-## Phase 3 — Data Falsification & Semiparametric Estimation (implemented in `CausalWorkbench.jl`)
+## Data falsification and estimation (`CausalWorkbench.jl`)
 
 - **Testable-implication falsification (`bind_data_columns`,
   `implied_independences`, `test_implications`, `data_panel`):** bind a
@@ -63,7 +63,7 @@ dependencies.
   certificates, surfacing `screen_feasible_additive_shifts` relative-ESS
   positivity warnings and exporting runnable Julia code.
 
-## Phase 4 — Offline Book Widgets, Shared Rooms & Agent Protocol (implemented in `CausalWorkbench.jl`)
+## Book widgets, shared rooms and agent protocol (`CausalWorkbench.jl`)
 
 - **Zero-server Quarto widgets (`export_quarto_widget`, `write_quarto_widget`):**
   export self-contained, zero-CDN HTML/SVG/JS widgets with precomputed
