@@ -110,12 +110,12 @@ simulation, data falsification, and shared rooms to `dag_studio`); prefer
 Layouts are deterministic for DAGs (layered) and SCC-aware for cyclic graphs.
 Edges are straight by default; mark curved edges with `:curved`, `CurvedEdge()`,
 or a bow fraction to receive quadratic Bézier samples (`long_edge_routing = :quadratic`)
-([Basic Plotting](guide/basic.md#Layout)). Undirected skeletons and
+([Basic Plotting](guide/basic.md#basic-layout)). Undirected skeletons and
 time-indexed grids cover CPDAG output and unrolled temporal DAGs
 ([Skeletons & Time](guide/skeletons_and_time.md)). Themes
 (`default`, `minimal`, `bold`, `presentation`) control stroke weight and
 spacing. Node labels prefer `labels=`; default `label_position = :outer` (compact
-markers, external auto-aligned text). Use `:inner` for in-node white labels with
+markers, external auto-aligned text). Use `:inner` for in-node labels with
 fitted markers. Optional `color_by` role colouring; on time-indexed plots,
 roles propagate across variable rows (see [Skeletons & Time](guide/skeletons_and_time.md)).
 Convenience constructors cover chain,

@@ -51,15 +51,15 @@ fig
 
 ## Node Type Styling
 
-Each node type has default styling (in-node white labels on dark fills, except
-`Latent` / `SwigFixed`):
+Each node type has default styling (dark labels on white or pale role fills;
+white in-node labels on the darker fills):
 
 | Type | Default Colour | Marker / stroke | Use Case |
 |------|----------------|-----------------|----------|
-| `Observed` | Steel blue | circle | Standard observed variables |
+| `Observed` | White | circle | Standard observed variables |
 | `Latent` | Gray (hollow) | circle, stroke 2 | Unobserved variables |
-| `Treatment` | Steel blue | circle, stroke **2.5** | Exposure / intervention |
-| `Outcome` | Steel blue | circle, stroke **2.0** darkgray | Response variables |
+| `Treatment` | Pale blue | circle, stroke **2.5** | Exposure / intervention |
+| `Outcome` | Pale red | circle, stroke **2.0** dark red | Response variables |
 | `Instrument` | Goldenrod | diamond | Instrumental variables |
 | `Confounder` | Goldenrod | circle | Confounding variables |
 | `Mediator` | Seagreen | circle | Mediating variables |
@@ -73,7 +73,7 @@ Override default styling:
 
 ```julia
 # Get default colour for a type
-color = default_node_color(Treatment)  # :steelblue
+color = default_node_color(Treatment)  # "#d9e8f3" (pale blue)
 
 # Get default marker
 marker = default_node_marker(EffectMeasure)  # :rect
@@ -128,15 +128,18 @@ fig
 DAGMakie provides style presets for different contexts:
 
 ```@example styling
-g, labels = confounding_graph(["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
 fig = Figure(size = (900, 240))
 ax1 = Axis(fig[1, 1], title = "default_style")
 ax2 = Axis(fig[1, 2], title = "minimal_style")
 ax3 = Axis(fig[1, 3], title = "bold_style")
 ax4 = Axis(fig[1, 4], title = "presentation_style")
-dagplot!(ax1, g; labels = labels, style = default_style())
-dagplot!(ax2, g; labels = labels, style = minimal_style())
-dagplot!(ax3, g; labels = labels, style = bold_style())
-dagplot!(ax4, g; labels = labels, style = presentation_style())
+dagplot!(ax1, model; style = default_style())
+dagplot!(ax2, model; style = minimal_style())
+dagplot!(ax3, model; style = bold_style())
+dagplot!(ax4, model; style = presentation_style())
 fig
 ```

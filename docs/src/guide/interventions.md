@@ -45,9 +45,10 @@ value used, and you need structural assignments to calculate outcomes under it.
 ## Boundary with CausalDynamics.jl
 
 DAGMakie uses `Intervention`, `CausalQuery` and `do_surgery` for **diagram
-rendering** on integer graphs. Prefer **`Do`** whenever CausalDynamics is in the
+rendering** on integer graphs, which you obtain from an `@dag` model with
+[`derive_graph`](@ref). Prefer **`Do`** whenever CausalDynamics is in the
 session (`intervene(scm, Do(:X => x))`, `dagfigure_do_comparison(scm, Do(:X))`).
-Integer `Intervention(i)` remains the low-level path for Graphs-only plots.
+Integer `Intervention(i)` remains the low-level form.
 
 For a graphical identification analysis, see [backdoor adjustment in CausalDynamics](https://simonab.github.io/CausalDynamics.jl/dev/tutorial-adjustment/#Identify-an-adjustment-set).
 For executable interventions, see the [CausalDynamics structural model API](https://simonab.github.io/CausalDynamics.jl/dev/api/scm/)
@@ -65,16 +66,22 @@ By default (`show_removed_edges = true`), [`dagplot_intervention`](@ref) and
 obstacles.
 
 ```@example interventions
-using Graphs, DAGMakie, CairoMakie
+using DAGMakie, CairoMakie, Graphs
 
-g, labels = confounding_graph(["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
+(; graph, id_to_idx) = derive_graph(model)
+labels = ["Z", "X", "Y"]  # declaration order
+X = id_to_idx[NodeID("X")]
 
 # do(X): remove incoming edges to X
-g_do = do_surgery(g, 2)
-@assert !has_edge(g_do, 1, 2)
-@assert has_edge(g_do, 2, 3)
+graph_do = do_surgery(graph, X)
+@assert !has_edge(graph_do, id_to_idx[NodeID("Z")], X)
+@assert has_edge(graph_do, X, id_to_idx[NodeID("Y")])
 
-fig, ax, p = dagplot_intervention(g, Intervention(2); labels = labels)
+fig, ax, p = dagplot_intervention(graph, Intervention(X; label = "do(X)"); labels = labels)
 fig
 ```
 
@@ -92,14 +99,24 @@ and [`query_to_string`](@ref) format interventional or conditional distributions
 for plot titles:
 
 ```@example interventions-cmp
-using Graphs, DAGMakie, CairoMakie
+using CausalDynamics, DAGMakie, CairoMakie
 
-g, labels = confounding_graph(["Z", "X", "Y"])
-q = CausalQuery(2, 3; intervention = Intervention(2))
-@assert query_to_string(q, labels) == "P(Y | do(X))"
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
+graph = derive_graph(model).graph
+labels = ["Z", "X", "Y"]  # declaration order
 
-# Integer vertex form (standalone DAGMakie). With CausalDynamics loaded,
-# prefer: dagfigure_do_comparison(scm, Do(:X))
-fig = dagplot_do_comparison(g, 2; labels = labels)
+fig = dagplot_do_comparison(graph, Do(:X); labels = labels)
 fig
+```
+
+DAGMakie's [`CausalQuery`](@ref) takes vertex indices, here 2 for `X` and 3 for
+`Y`. CausalDynamics exports types with the same names, so qualify them when both
+packages are loaded:
+
+```@example interventions-cmp
+q = DAGMakie.CausalQuery(2, 3; intervention = DAGMakie.Intervention(2))
+query_to_string(q, labels)
 ```

@@ -92,24 +92,25 @@ using CairoMakie
 dagfigure(model; label_position = :inner)
 ```
 
-For named d-separation and backdoor queries, load CausalDynamics and query the
-state directly. Certificate-producing APIs currently take a directed graph and
-name map. For an ordinary static DAG, derive both from the same authored state:
+With CausalDynamics loaded, d-separation, backdoor adjustment and identification
+accept the state directly and use its labels and query roles:
 
 ```julia
 using CausalDynamics
-adjustment = backdoor_adjustment_set(model)
-(; graph, id_to_idx) = derive_graph(model)
-node_names = Dict(index => Symbol(id.value) for (id, index) in id_to_idx)
-certificate = identify(graph, TotalEffectQuery(:grazing, :recruitment);
-    node_names)
+backdoor_adjustment_set(model)            # Set([:habitat])
+d_separated(model, :grazing, :recruitment, :habitat)
+certificate = identify(model)             # total effect of exposure on outcome
 ```
 
-`derive_graph` emits directed edges; bidirected edges remain on the state and
-lags do not become separate time-indexed vertices in this conversion. Do not
-use this static bridge to discard unmeasured confounding or replace temporal
-unrolling. Use the corresponding mixed-graph or CausalDynamics temporal APIs.
-The returned graph also does not carry latent/measurement metadata by itself.
+Use these named methods for static graphs: they do not turn lags into
+time-indexed vertices, so use the CausalDynamics temporal APIs for temporal
+structure. CausalDynamics releases before 0.10.5 also omit bidirected (`↔`) arcs and
+ignore the `latent` role; with those releases, use the named methods for fully
+observed graphs only.
+
+[`derive_graph`](@ref) returns the `Graphs.jl` graph and identifier-to-vertex map
+for functions that need integer vertices. That graph carries no latent or
+measurement metadata.
 
 After loading Bonito, `dag_studio(model)` edits the same state. Loading
 CausalWorkbench adds temporal, simulation and data panels. A model containing

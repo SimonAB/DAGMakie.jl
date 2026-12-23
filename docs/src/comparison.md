@@ -69,7 +69,7 @@ flowchart LR
 
 ## What is distinctive here
 
-- **Causal diagram defaults** — steel-blue themes, node roles, bidirected geometry
+- **Causal diagram defaults** — muted role colours, node roles, bidirected geometry
 - **Visual grammar** — IDAG effect-measure nodes and DiD SWIG layouts
   ([guide](guide/visual_grammar.md))
 - **Pipeline fit** — figures sit next to SciML and Documenter `@example` chunks

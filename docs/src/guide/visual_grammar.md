@@ -5,8 +5,8 @@ interaction** figures and **difference-in-differences (DiD)** single-world
 intervention graphs (SWIGs). [`dag_theme`](@ref) sets the canvas and axis chrome
 (white background, hidden spines/ticks/grids, and `DataAspect`), while
 [`DAGSpec`](@ref) node types and [`default_style`](@ref) set fill, marker,
-stroke, and label colours: in-node labels, steel-blue observed/treatment/outcome
-fills, goldenrod confounders, seagreen mediators / effect nodes, and gray
+stroke, and label colours: in-node labels, white observed fills, pale blue treatment
+and pale red outcome fills, goldenrod confounders, seagreen mediators / effect nodes, and gray
 hollow latents.
 
 ## Terms
@@ -29,7 +29,7 @@ hollow latents.
 
 ## House rule
 
-1. **Identification / adjustment** → ordinary outcome DAG (steel-blue /
+1. **Identification / adjustment** → ordinary outcome DAG (neutral fills and
    goldenrod).
 2. **“Does ``G`` change the effect of ``A``?”** → IDAG companion (green
    effect-measure node), or a dash-dot `mod` edge with an explicit caption.
@@ -41,18 +41,18 @@ hollow latents.
 
 | Role | `NodeType` | Fill / stroke | Marker |
 |------|------------|---------------|--------|
-| Observed / default | `Observed` | `:steelblue`, stroke 1 | circle |
-| Treatment | `Treatment` | `:steelblue`, stroke **2.5** | circle |
-| Outcome | `Outcome` | `:steelblue`, stroke **2.0** darkgray | circle |
+| Observed / default | `Observed` | white, stroke 1 | circle |
+| Treatment | `Treatment` | pale blue, stroke **2.5** | circle |
+| Outcome | `Outcome` | pale red, stroke **2.0** dark red | circle |
 | Confounder / context | `Confounder` | `:goldenrod` | circle |
 | Mediator | `Mediator` | `:seagreen` | circle |
 | Latent | `Latent` | gray / hollow, stroke 2 | circle |
 | Effect measure (IDAG) | `EffectMeasure` | `:seagreen` | **rect** |
 | SWIG fixed half | `SwigFixed` | white, stroke 2, **black** label | **rect** |
 
-Treatment and outcome stay in the steel-blue family so `default` / `minimal` /
-`bold` / `presentation` themes keep working; roles are stroke and shape, not a
-new rainbow of fills.
+Treatment and outcome use muted fills so `default` / `minimal` / `bold` /
+`presentation` themes keep working; roles are carried by a pale tint and stroke,
+not a new rainbow of fills.
 
 ## Edge conventions
 

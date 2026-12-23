@@ -38,6 +38,18 @@ delegates to `dagplot!`. All keyword arguments are passed through.
 
 # Examples
 ```julia
+using DAGMakie, CairoMakie
+
+# Preferred: declare the graph by name
+model = @dag begin
+    X → Y → Z
+end
+fig, ax, p = dagplot(model)
+```
+
+A `Graphs.jl` graph takes its labels as a keyword:
+
+```julia
 using Graphs, DAGMakie, CairoMakie
 
 # Simple chain graph

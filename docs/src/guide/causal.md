@@ -9,27 +9,35 @@ Pass the resulting sets into the plot helpers — the core package does not pull
 CausalInference; load it when you want registry identification helpers alongside
 GraphMakie **≥0.6** (supported since CausalInference **0.19.4**).
 
+Declare the graph and its query roles with [`@dag`](@ref). With CausalDynamics
+loaded, [`dagplot_backdoor`](@ref) reads those roles and computes the adjustment
+set, so no vertex indices are needed:
+
 ```@example causal
-using Graphs, DAGMakie, CairoMakie
+using CausalDynamics, DAGMakie, CairoMakie
 
-g, labels = confounding_graph(["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    Z → Y
+    exposure = X
+    outcome = Y
+end
 
-# From CausalInference.find_min_backdoor_adjustment(g, 2, 3) — or hard-code Z
-adjustment = Set([1])
-
-fig, ax, p = dagplot_backdoor(g, 2, 3; adjustment = adjustment, labels = labels)
+fig, ax, p = dagplot_backdoor(model)
 fig
 ```
 
-`dagplot_adjustment` accepts an explicit set the same way:
+Pass `adjustment = (:Z,)` to highlight a set you chose yourself.
 
-```@example causal-auto
-using Graphs, DAGMakie, CairoMakie
+!!! warning "Unmeasured confounding needs CausalDynamics 0.10.5 or later"
+    In earlier releases, the named methods omit bidirected
+    (`↔`) arcs and do not apply the `latent` role, so their result can be wrong
+    for a model with unmeasured confounding. Version 0.10.5 respects both, or
+    throw `ArgumentError` where they cannot.
 
-g, labels = confounding_graph(["Z", "X", "Y"])
-fig, ax, p = dagplot_adjustment(g, 2, 3; adjustment = Set([1]), labels = labels)
-fig
-```
+A `Graphs.jl` graph is also accepted, with integer vertices and an explicit set:
+`dagplot_backdoor(g, 2, 3; adjustment = Set([1]), labels = labels)`.
+[`dagplot_adjustment`](@ref) takes the same integer form.
 
 ## Smart / dagitty-style colours
 
@@ -51,22 +59,27 @@ Ancestor sets use CausalInference.jl when it is loaded; otherwise Graphs reverse
 `color_by=:adjustment` also thickens a backdoor adjustment set (needs CausalInference,
 or pass `adjustment=`).
 
-### Default vs `color_by` (confounding triangle)
+### Query roles vs `color_by` (confounding triangle)
 
-Same graph, plain steel-blue nodes versus dagitty-style roles. Here ``Z`` is an
-ancestor of both exposure ``X`` and outcome ``Y`` (indian red).
+The same model, showing its query roles and then dagitty-style ancestor roles.
+Here ``Z`` is an ancestor of both exposure ``X`` and outcome ``Y`` (indian red).
 
 ```@example causal-smart-compare
-using Graphs, DAGMakie, CairoMakie
+using DAGMakie, CairoMakie
 
-g, labels = confounding_graph(["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    Z → Y
+    exposure = X
+    outcome = Y
+end
 
 fig = with_theme(dag_theme()) do
     fig = Figure(size = (900, 360))
-    ax1 = Axis(fig[1, 1], title = "Default")
+    ax1 = Axis(fig[1, 1], title = "Query roles")
     ax2 = Axis(fig[1, 2], title = "color_by = :ancestors")
-    dagplot!(ax1, g; labels = labels)
-    dagplot!(ax2, g; color_by = :ancestors, exposure = 2, outcome = 3, labels = labels)
+    dagplot!(ax1, model)
+    dagplot!(ax2, model; color_by = :ancestors)
     fig
 end
 fig
@@ -123,97 +136,66 @@ fig
 
 ### Emphasise an adjustment set
 
-`color_by=:adjustment` keeps the ancestor colours and draws a thicker dark-red
-outline on adjustment nodes. Pass `adjustment=` explicitly when CausalInference
-is not loaded (as in this documentation build).
+`color_by = :adjustment` keeps the ancestor colours and draws a thicker dark-red
+outline on adjustment nodes. For a `DAGState`, the `conditioning` role supplies
+that set:
 
 ```@example causal-smart-adj
-using Graphs, DAGMakie, CairoMakie
+using DAGMakie, CairoMakie
 
-g, labels = confounding_graph(["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    Z → Y
+    exposure = X
+    outcome = Y
+    conditioning = Z
+end
 
 fig = with_theme(dag_theme()) do
-    fig, ax, p = dagplot(g;
-        color_by = :adjustment,
-        exposure = 2,
-        outcome = 3,
-        adjustment = Set([1]),  # Z
-        labels = labels,
-    )
+    fig, ax, p = dagplot(model; color_by = :adjustment)
     ax.title = "color_by = :adjustment (Z emphasised)"
     fig
 end
 fig
 ```
 
-With CausalInference available in your environment you can omit `adjustment`
-and let the extension compute a minimal backdoor set:
+For a `Graphs.jl` graph, pass `exposure`, `outcome` and `adjustment` as vertex
+indices. With CausalInference loaded you may omit `adjustment`, and the
+extension computes a minimal backdoor set:
 
 ```julia
 using CausalInference  # activates DAGMakieCausalInferenceExt
-fig, ax, p = dagplot(g; color_by = :adjustment, exposure = 2, outcome = 3, labels = labels)
-```
-
-That call draws the same emphasis as below (for this DAG the extension returns
-``\{Z\}``). Because `docs/Project.toml` omits optional weak dependencies such
-as `CausalInference` (which supports `GraphMakie 0.6` from version `0.19.4`
-onwards), this example passes the equivalent explicit adjustment set:
-
-```@example causal-smart-adj-auto
-using Graphs, DAGMakie, CairoMakie
-
 g, labels = confounding_graph(["Z", "X", "Y"])
-
-fig = with_theme(dag_theme()) do
-    fig, ax, p = dagplot(g;
-        color_by = :adjustment,
-        exposure = 2,
-        outcome = 3,
-        adjustment = Set([1]),  # same as find_min_backdoor_adjustment(g, 2, 3)
-        labels = labels,
-    )
-    ax.title = "color_by = :adjustment (Z from backdoor set)"
-    fig
-end
-fig
+fig, ax, p = dagplot(g; color_by = :adjustment, exposure = 2, outcome = 3, labels = labels)
 ```
 
 ## d-Separation titles
 
-Pass `separated` from `dsep` / `d_separated` for axis labels. Defaults are a
-Makie MathTeX **title** (``X \perp Y \mid Z``) plus a plain **subtitle**
-(`d-separated` / `d-connected`) via [`dsep_axis_title`](@ref) /
-[`dsep_axis_subtitle`](@ref). MathTeXEngine cannot load LaTeX package macros
-such as ``\indep``, so the gloss stays outside the maths. Use a **fork**
-``X ← Z → Y`` (no direct ``X → Y``): conditioning on ``Z`` d-separates ``X`` and
-``Y``. A confounding triangle with ``X → Y`` keeps them d-connected.
+[`dagplot_dsep`](@ref) titles the panel with a Makie MathTeX statement
+(``X \perp Y \mid Z``) and a plain subtitle (`d-separated` / `d-connected`),
+formatted by [`dsep_axis_title`](@ref) and [`dsep_axis_subtitle`](@ref).
+MathTeXEngine cannot load LaTeX package macros such as ``\indep``, so the gloss
+stays outside the maths. With CausalDynamics loaded, name the variables and the
+separation status is computed for you. In the fork ``X \leftarrow Z \rightarrow Y``,
+conditioning on ``Z`` d-separates ``X`` and ``Y``:
 
 ```@example causal-dsep
-using Graphs, DAGMakie, CairoMakie
+using CausalDynamics, DAGMakie, CairoMakie
 
-g, labels = fork_graph(["X", "Z", "Y"])  # X ← Z → Y
-fig, ax, p = dagplot_dsep(g, 1, 3, Set([2]); separated = true, labels = labels)
-fig
-```
-
-Combine `color_by` colours with a d-separation title when teaching forks:
-
-```@example causal-dsep-smart
-using Graphs, DAGMakie, CairoMakie
-
-g, labels = fork_graph(["X", "Z", "Y"])
-fig = with_theme(dag_theme()) do
-    fig, ax, p = dagplot(g;
-        color_by = :ancestors,
-        exposure = 1,
-        outcome = 3,
-        labels = labels,
-    )
-    apply_dsep_axis_labels!(ax, true, 1, 3, Set([2]); labels = labels)
-    fig
+fork = @dag begin
+    X
+    Z
+    Y
+    Z → X
+    Z → Y
 end
+
+fig, ax, p = dagplot_dsep(fork, :X, :Y, (:Z,))
 fig
 ```
+
+For a `Graphs.jl` graph, supply the status from your own check:
+`dagplot_dsep(g, 1, 3, Set([2]); separated = true, labels = labels)`.
 
 ## Display a CausalDynamics identification result
 

@@ -71,7 +71,7 @@ Pearl, 2024):
 | **Show which covariates to adjust for** (and which backdoor paths are blocked) | Highlighted backdoor / adjustment DAG | [`dagplot_backdoor`](@ref), [`dagplot_adjustment`](@ref), [`dagplot_smart`](@ref) | Textor et al. (2016). [Causal Analysis](guide/causal.md) |
 | **Unmeasured confounding** (e.g. unmeasured genetics or habitat quality affecting both ``A`` and ``Y``) | Mixed graph with bidirected arc (``\leftrightarrow``), frontdoor, IV, or M-bias | [`MixedGraph`](@ref), [`dagplot_confounded`](@ref), [`dagplot_frontdoor`](@ref), [`dagplot_iv_confounded`](@ref), [`dagplot_m_bias`](@ref) | Pearl (2009). [Bidirected Edges](guide/bidirected.md) |
 | **Repeated measurements, cohorts, or ecological time series** | Time-indexed unrolled DAG (variables on rows, time on columns) | [`dagplot_temporal`](@ref), [`dagplot_time_indexed`](@ref) | Hernán & Robins (2020). [Skeletons & Time](guide/skeletons_and_time.md) |
-| **Feedback loops or reciprocal physiology** (e.g. host–parasite or endocrine feedback) | Cyclic graph (SCC-aware layout) or time-unrolled DAG | [`dagplot`](@ref) on a cyclic `DiGraph`, or [`dagplot_temporal`](@ref) | [Basic Plotting](guide/basic.md) |
+| **Feedback loops or reciprocal physiology** (e.g. host–parasite or endocrine feedback) | Cyclic graph (SCC-aware layout) or time-unrolled DAG | [`@dag`](@ref) with `graph_kind = :digraph`, or [`dagplot_temporal`](@ref) | [Basic Plotting](guide/basic.md) |
 | **Experimental manipulation or `do(·)` intervention** | Graph surgery (removing incoming arrows to the intervened node) | [`dagplot_do`](@ref), [`dagplot_do_comparison`](@ref), [`do_surgery`](@ref) | Pearl (2009). [Interventions](guide/interventions.md) |
 | **Effect modification / interaction or difference-in-differences (DiD)** | Interaction DAG (IDAG) or Single-World Intervention Graph (SWIG) | [`modifier_edge`](@ref), [`dagplot_did_swig`](@ref), [`dagplot_side_by_side`](@ref) | Richardson & Robins (2013). [Visual Grammar](guide/visual_grammar.md) |
 | **Discovery output (undirected skeleton / CPDAG)** | Skeleton with undirected and directed edges | [`dagplot_skeleton`](@ref) | [Skeletons & Time](guide/skeletons_and_time.md) |
@@ -85,12 +85,16 @@ the `do(A)` surgery graph makes clear why an observational analysis must adjust
 for ``W`` whereas a randomised experiment breaks ``W \to A``:
 
 ```@example orientation-dagmakie
-using DAGMakie, CairoMakie
+using CausalDynamics, DAGMakie, CairoMakie
 
-g, _ = confounding_graph(["W", "A", "Y"])
+model = @dag begin
+    W → A → Y
+    W → Y
+end
+
 fig = dagplot_do_comparison(
-    g, 2;
-    labels = ["W", "A", "Y"],
+    derive_graph(model).graph, Do(:A);
+    labels = ["W", "A", "Y"],  # declaration order
     titles = ("Observational (adjust W)", "Experimental do(A)"),
 )
 fig

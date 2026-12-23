@@ -5,41 +5,47 @@ editable [`DAGState`](@ref) models authored with [`@dag`](@ref) and raw
 `Graphs.SimpleDiGraph` / convenience-constructor graphs.
 
 ```@example basic
-using Graphs, DAGMakie, CairoMakie
+using DAGMakie, CairoMakie
 
 # Classic confounding triangle: Z → X → Y, Z → Y
-g, labels = confounding_graph(["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
 nothing # hide
 ```
+
+A `DAGState` supplies its own labels and stored node positions. It therefore
+ignores `layout` and `layout_mode`; move nodes with [`MoveNode`](@ref), or plot
+the underlying `Graphs.jl` graph to use another layout (see [Layout](@ref basic-layout)).
 
 ## The `dagplot` Function
 
 The main entry point is `dagplot`, which creates a new figure:
 
 ```julia
-fig, ax, p = dagplot(g; kwargs...)
+fig, ax, p = dagplot(model; kwargs...)
 ```
 
 For plotting into an existing axis, use `dagplot!`:
 
 ```julia
-p = dagplot!(ax, g; kwargs...)
+p = dagplot!(ax, model; kwargs...)
 ```
 
 ## Node Customisation
 
 ### Size and Colour
 
-By default, `label_position = :outer` draws compact steel-blue nodes
+By default, `label_position = :outer` draws compact white nodes
 ([`OUTER_LABEL_NODE_SIZE`](@ref)) with dark external labels
-([`OUTER_LABEL_COLOR`](@ref)). For **in-node white labels**, pass
+([`OUTER_LABEL_COLOR`](@ref)). For **in-node labels**, pass
 `label_position = :inner` (markers fit label width by default; pass
 `node_size = …` or `fit_node_size_to_labels = false` to override), and adjust
-`nlabels_color` when you choose light node fills:
+`nlabels_color` when you choose dark node fills:
 
 ```@example basic
-fig, ax, p = dagplot(g,
-    labels = labels,
+fig, ax, p = dagplot(model;
     label_position = :inner,
     node_size = 34,
     node_color = [:goldenrod, :seagreen, :steelblue],
@@ -51,8 +57,7 @@ fig
 ### Outline Styling
 
 ```@example basic
-fig, ax, p = dagplot(g,
-    labels = labels,
+fig, ax, p = dagplot(model;
     node_strokewidth = 2.0,
     node_strokecolor = :black,
 )
@@ -62,8 +67,7 @@ fig
 ## Edge Customisation
 
 ```@example basic
-fig, ax, p = dagplot(g,
-    labels = labels,
+fig, ax, p = dagplot(model;
     edge_color = :gray,
     edge_width = 1.5,
     arrow_size = 12,
@@ -78,7 +82,7 @@ fig
 
 By default, `label_position = :outer` places dark labels outside compact nodes
 in the largest angular gap. For **in-node** labels, pass
-`label_position = :inner` (which centres white text in 34-pixel fills); for
+`label_position = :inner` (which centres the text in 34-pixel nodes); for
 manual external placement without auto-alignment, pass `label_position = :inner`
 with a positive `nlabels_distance` **and** a non-centred `nlabels_align`:
 GraphMakie offsets along the align direction, so `(:center, :center)` leaves the
@@ -89,15 +93,12 @@ the fill:
 fig = Figure(size = (720, 280))
 ax1 = Axis(fig[1, 1], title = "In-node (:inner)")
 ax2 = Axis(fig[1, 2], title = "Manual external align")
-dagplot!(ax1, g;
-    labels = labels,
+dagplot!(ax1, model;
     label_position = :inner,
     nlabels_fontsize = 16,
-    nlabels_color = :white,
     nlabels_distance = 0,
 )
-dagplot!(ax2, g;
-    labels = labels,
+dagplot!(ax2, model;
     label_position = :inner,
     nlabels_color = :black,
     nlabels_distance = 12,
@@ -127,17 +128,17 @@ same direction (so `(:left, :center)` both left-anchors and nudges east).
 By default labels sit **outside** the node in the largest angular gap
 (`label_position = :outer`): compact markers ([`OUTER_LABEL_NODE_SIZE`](@ref)),
 dark text, and auto-aligned anchors. Pass `label_position = :inner` for in-node
-white labels; marker size follows each label by default (short names stay round;
+labels; marker size follows each label by default (short names stay round;
 wider ones become ovals):
 
 ```@example basic-fit
-using Graphs, DAGMakie, CairoMakie
+using DAGMakie, CairoMakie
 
-g2, labels2 = confounding_graph(["nutrition", "X", "Y"])
-fig, ax, p = dagplot(g2;
-    labels = labels2,
-    label_position = :inner,
-)
+named = @dag begin
+    nutrition → X → Y
+    nutrition → Y
+end
+fig, ax, p = dagplot(named; label_position = :inner)
 fig
 ```
 
@@ -149,15 +150,13 @@ to the node:
 fig = Figure(size = (720, 280))
 ax1 = Axis(fig[1, 1], title = "(:right, :bottom) → label NW of node")
 ax2 = Axis(fig[1, 2], title = "Per-node anchors")
-dagplot!(ax1, g;
-    labels = labels,
+dagplot!(ax1, model;
     label_position = :inner,
     nlabels_distance = 12,
     nlabels_color = :black,
     nlabels_align = (:right, :bottom),
 )
-dagplot!(ax2, g;
-    labels = labels,
+dagplot!(ax2, model;
     label_position = :inner,
     nlabels_distance = 12,
     nlabels_color = :black,
@@ -167,7 +166,7 @@ dagplot!(ax2, g;
 fig
 ```
 
-## Layout
+## [Layout](@id basic-layout)
 
 DAGMakie now defaults to an automatic layout strategy:
 
@@ -205,6 +204,14 @@ For CPDAG skeletons and occasion×variable grids, see
 [Skeletons & Time](skeletons_and_time.md) (`dagplot_skeleton`,
 `dagplot_time_indexed`).
 
+The examples below plot the underlying graph, so that the layout can change:
+
+```@example basic
+g = derive_graph(model).graph
+labels = ["Z", "X", "Y"]  # declaration order
+nothing # hide
+```
+
 You can still use `NetworkLayout.jl` directly when you want a force-directed layout:
 
 ```@example basic
@@ -226,8 +233,7 @@ fig
 ## Figure Size
 
 ```@example basic
-fig, ax, p = dagplot(g,
-    labels = labels,
+fig, ax, p = dagplot(model;
     figure_size = (480, 320),    # Width × Height in pixels
 )
 fig
@@ -250,9 +256,9 @@ B = [
     0.8  0.0  0.0;
     0.5  1.2  3.0;
 ]
-g_loop, labels_loop = confounding_graph(["Z", "X", "Y"])
+g_loop = derive_graph(model).graph  # gains a Y → Y self-loop below
 fig, ax, p = dagplot(g_loop;
-    labels = labels_loop,
+    labels = labels,
     elabels = structural_edge_labels(g_loop, B; digits = 1),  # adds Y → Y
     elabels_fontsize = 14,
     elabels_distance = 12,
@@ -264,8 +270,7 @@ fig
 Custom TeX on edges (still one label per `Graphs.edges(g)` entry):
 
 ```@example basic
-fig, ax, p = dagplot(g;
-    labels = labels,
+fig, ax, p = dagplot(model;
     elabels = structural_edge_labels(
         g,
         ["\\beta_{ZX}", "\\beta_{ZY}", "\\beta_{XY}"];
@@ -296,8 +301,7 @@ B_signed = [
     0.8   0.0  0.0;
     0.5  -1.2  0.0;
 ]
-fig, ax, p = dagplot(g;
-    labels = labels,
+fig, ax, p = dagplot(model;
     edge_weights = B_signed,
     elabels = structural_edge_labels(g, B_signed; digits = 1),
     elabels_rotation = 0,
@@ -311,8 +315,7 @@ fig
 Control spacing around the graph:
 
 ```@example basic
-fig, ax, p = dagplot(g,
-    labels = labels,
+fig, ax, p = dagplot(model;
     padding = 0.15,              # 15% padding (fraction of range)
 )
 fig

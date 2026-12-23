@@ -19,19 +19,24 @@ Main plot kwargs: `labels`, `label_position`, `color_by`,
 # Quick Start
 
 ```julia
-using Graphs, DAGMakie, CairoMakie
+using DAGMakie, CairoMakie
 
-g = SimpleDiGraph(3)
-add_edge!(g, 1, 2)  # Z → X
-add_edge!(g, 1, 3)  # Z → Y
-add_edge!(g, 2, 3)  # X → Y
+model = @dag begin
+    Z → X → Y
+    Z → Y
+    exposure = X
+    outcome = Y
+end
 
-fig, ax, p = dagplot(g, labels=["Z", "X", "Y"])
+fig, ax, p = dagplot(model)
 save("confounding_dag.png", fig)
 ```
 
+`Graphs.jl` graphs are also accepted: `dagplot(g; labels = ["Z", "X", "Y"])`.
+
 # Main Functions
 
+- `@dag begin … end` - Declare a graph by name
 - `dagplot(g; kwargs...)` - Create a new figure with DAG plot
 - `dagplot!(ax, g; kwargs...)` - Plot DAG into existing axis
 - `compute_auto_label_aligns(g, positions)` - Compute optimal label positions

@@ -72,12 +72,14 @@ simulation, or `do(·)` — then plot the same object with `dagfigure(scm)` /
 Structural path coefficients can be added separately:
 
 ```julia
-
 # Structural path coefficients on edges (Graphs.edges order via helper)
-g, labels = confounding_graph(["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
+g = derive_graph(model).graph
 B = [0.0 0.0 0.0; 0.8 0.0 0.0; 0.5 1.2 0.0]
-fig, ax, p = dagplot(g;
-    labels = labels,
+fig, ax, p = dagplot(model;
     elabels = structural_edge_labels(g, B; digits = 1),
     elabels_rotation = 0,
 )
@@ -96,8 +98,8 @@ fig, ax, p = dagplot_mediation(["Treatment", "Mediator", "Outcome"])
 
 ## Capabilities
 
-- Compact steel-blue nodes with **external** auto-aligned labels by default
-  (`label_position = :outer`; `:inner` uses white in-node text)
+- Compact white nodes, with muted role fills and **external** auto-aligned labels by default
+  (`label_position = :outer`; `:inner` places text inside the node)
 - Marker size follows label width when `label_position=:inner`
   (`fit_node_size_to_labels = true` by default; skipped for outer labels)
 - Prefer `labels=` for node text (`nlabels=` remains a GraphMakie-compatible alias)
@@ -172,17 +174,19 @@ CausalDynamics with `using CausalDynamics, DAGMakie` when you already hold an
 ## Path highlighting and interventions
 
 ```julia
-using DAGMakie, CausalInference, CairoMakie
+using CausalDynamics, DAGMakie, CairoMakie
 
-g, labels = confounding_graph(["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    Z → Y
+    exposure = X
+    outcome = Y
+end
 
-fig, ax, p = dagplot_backdoor(g, 2, 3;
-    adjustment = Set([1]),
-    labels = labels,
-)
+fig, ax, p = dagplot_backdoor(model)
 
 # Display-only graph surgery (not an identification API)
-fig, ax, p = dagplot_do(g, 2; labels = labels)
+fig = dagplot_do_comparison(derive_graph(model).graph, Do(:X); labels = ["Z", "X", "Y"])
 ```
 
 ## Related packages

@@ -36,7 +36,7 @@ fig
 - `p`: the `GraphPlot` (node positions and plot attributes)
 
 By default, labels sit **outside** compact nodes (`label_position = :outer`). Pass
-`label_position = :inner` for in-node white text with fitted markers
+`label_position = :inner` for in-node text with fitted markers
 (see [Basic Plotting](guide/basic.md)).
 
 The declaration creates an editable `DAGState`; node identifiers and Julia
@@ -56,15 +56,18 @@ GraphMakie `elabels` pass through `dagplot`. Prefer
 optional LaTeX maths (path coefficients or short mechanism fragments):
 
 ```@example getting_started
-g_w, labels_w = confounding_graph(["Z", "X", "Y"])
-# B[i,j] = structural weight on j → i
+model_w = @dag begin
+    Z → X → Y
+    Z → Y
+end
+g_w = derive_graph(model_w).graph  # used only to order the edge labels
+# B[i,j] = structural weight on j → i, in declaration order Z, X, Y
 B = [
     0.0  0.0  0.0;
     0.8  0.0  0.0;
     0.5  1.2  0.0;
 ]
-fig, ax, p = dagplot(g_w;
-    labels = labels_w,
+fig, ax, p = dagplot(model_w;
     elabels = structural_edge_labels(g_w, B; digits = 1),
     elabels_fontsize = 14,
     elabels_distance = 12,
@@ -77,8 +80,7 @@ fig
 Symbolic TeX on the same topology:
 
 ```@example getting_started
-fig, ax, p = dagplot(g_w;
-    labels = labels_w,
+fig, ax, p = dagplot(model_w;
     elabels = structural_edge_labels(
         g_w,
         ["\\beta_{ZX}", "\\beta_{ZY}", "\\beta_{XY}"];
@@ -208,24 +210,25 @@ See [Skeletons & Time](guide/skeletons_and_time.md) and [Terminology](terminolog
 ## Signed and cyclic biological feedback
 
 Pass `edge_weights` to distinguish activating (`→`, positive) from inhibitory
-(`-|`, negative) influences, and `layout_mode = :cyclic` when a biological
-diagram contains a reciprocal feedback loop (such as host immunity suppressing
+(`-|`, negative) influences, and declare `graph_kind = :digraph` when a
+biological diagram contains a reciprocal feedback loop (such as host immunity suppressing
 parasite load):
 
 ```@example getting_started
-# 1=Infection (I), 2=Immunity (M), 3=Condition (C)
-# I → M (+0.7), M -| I (-0.6), I -| C (-0.5)
+feedback = @dag begin
+    graph_kind = :digraph  # permits the reciprocal I ⇄ M loop
+    I → M → I
+    I → C
+end
+# B[i,j] = weight on j → i, in declaration order I, M, C
 B_fb = [
      0.0  -0.6   0.0;
      0.7   0.0   0.0;
     -0.5   0.0   0.0;
 ]
-g_fb = graph_from_structural_matrix(B_fb)
 fig, ax, p = dagplot(
-    g_fb;
-    labels = ["I", "M", "C"],
+    feedback;
     edge_weights = B_fb,
-    layout_mode = :cyclic,
     title = "Host–parasite feedback (inhibitory -|)",
 )
 fig

@@ -34,6 +34,10 @@ study = @dag begin
     exposure = A
     outcome = Y
 end
+for (name, position) in ("W" => (2, 2.6), "A" => (0, 0), "M" => (2, 0.95),
+        "Y" => (4, 0), "C" => (2, -1.3))
+    apply_command!(study, MoveNode(NodeID(name), position))
+end
 fig, _, _ = dagplot(study; label_position = :inner)
 fig
 ```
@@ -43,10 +47,6 @@ For a model with structural assignments that can generate observations and
 counterfactuals, use CausalDynamics `@scm` and `Do`; see
 [Authoring and interchange](guide/authoring.md).
 
-The remaining example constructs the same structure with Graphs.jl integer
-vertices to show how graph surgery and explicit coordinates work at that level.
-Use this route when an existing analysis already supplies a `DiGraph`.
-
 ## Encode the study assumptions
 
 We represent age class by `W`, baseline burden by `A`, the subsequent immune
@@ -55,18 +55,19 @@ Age may influence burden, immune response and survival. Burden may affect
 survival directly and through the immune response. Burden and survival status
 may both influence whether an animal is recaptured.
 
-```@example causal-diagrams
-using DAGMakie, Graphs, CairoMakie
+Graph surgery and explicit coordinates work on a `Graphs.jl` graph with integer
+vertices. [`derive_graph`](@ref) returns that graph from the declaration above,
+together with a map from names to vertices.
 
-W, A, M, Y, C = 1:5
-labels = ["W", "A", "M", "Y", "C"]
-g = DiGraph(length(labels))
-for (parent, child) in [(W, A), (W, M), (W, Y), (A, M), (A, Y), (M, Y), (A, C), (Y, C)]
-    add_edge!(g, parent, child)
-end
+```@example named-causal-diagram
+using Graphs
+
+(; graph, id_to_idx) = derive_graph(study)
+g = graph
+W, A, M, Y, C = (id_to_idx[NodeID(name)] for name in ("W", "A", "M", "Y", "C"))
+labels = ["W", "A", "M", "Y", "C"]  # vertex order
 nothing # hide
 ```
-
 
 The node labels follow vertex order. Read ``A \leftarrow W \rightarrow Y`` as a
 potential source of confounding. The mediated path ``A \rightarrow M \rightarrow Y``
@@ -83,7 +84,7 @@ other arrows, including the routes from burden to survival. This is the
 graphical representation of replacing the assignment for one variable in a
 structural causal model. [Pearl (1995), Definition 2](https://doi.org/10.1093/biomet/82.4.669)
 
-```@example causal-diagrams
+```@example named-causal-diagram
 g_do = do_surgery(g, A)
 
 @assert has_edge(g, W, A)
@@ -100,7 +101,7 @@ Pass the original `g` to [`dagplot_intervention`](@ref) so it can draw the
 removed arrow as a dashed overlay. Use the same coordinates and marker sizes
 in both plots to make the change easy to see.
 
-```@example causal-diagrams
+```@example named-causal-diagram
 plot_options = (; labels, label_position = :inner,
     layout = Point2f[(2, 2.6), (0, 0), (2, 0.95), (4, 0), (2, -1.3)],
     figure_size = (440, 290), node_size = 28, arrow_size = 8)
@@ -127,7 +128,7 @@ because the intervention sets burden and leaves the survival assignment intact.
     <p>A solid arrow points from age W to burden A.</p>
 ```
 
-```@example causal-diagrams
+```@example named-causal-diagram
 observational # hide
 ```
 
@@ -138,7 +139,7 @@ observational # hide
     <p>A dashed arrow marks the removal of the edge from W to A. The solid causal paths from A to Y remain.</p>
 ```
 
-```@example causal-diagrams
+```@example named-causal-diagram
 intervened # hide
 ```
 
