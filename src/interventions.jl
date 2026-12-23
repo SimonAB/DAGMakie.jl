@@ -36,14 +36,14 @@ Returns a graph where intervened nodes no longer have parents (for plotting).
 
 # Examples
 ```julia
-# Confounding: Z → X → Y, Z → Y
-g = SimpleDiGraph(3)
-add_edge!(g, 1, 2)  # Z → X
-add_edge!(g, 2, 3)  # X → Y
-add_edge!(g, 1, 3)  # Z → Y
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
+(; graph, id_to_idx) = derive_graph(model)
 
 # do(X) - intervene on X
-g_do = do_surgery(g, [2])
+g_do = do_surgery(graph, [id_to_idx[NodeID("X")]])
 # Result: X → Y, Z → Y (Z → X edge removed)
 ```
 """
@@ -207,9 +207,15 @@ Plot a DAG with intervention applied, showing removed edges.
 
 # Examples
 ```julia
-g, labels = confounding_graph(["Z", "X", "Y"])
-int = Intervention(2)  # do(X)
-fig, ax, p = dagplot_intervention(g, int, labels=labels)
+model = @dag begin
+    Z → X → Y
+    Z → Y
+    exposure = X
+    outcome = Y
+end
+(; graph, id_to_idx) = derive_graph(model)
+int = Intervention(id_to_idx[NodeID("X")])  # do(X)
+fig, ax, p = dagplot_intervention(graph, int; labels = ["Z", "X", "Y"])
 ```
 """
 function dagplot_intervention(

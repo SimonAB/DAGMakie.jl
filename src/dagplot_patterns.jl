@@ -231,12 +231,18 @@ representing unmeasured common causes (latent confounders).
 using DAGMakie, CairoMakie
 
 # Confounded treatment-outcome
-mg = mixed_graph(2, [(1, 2)], [(1, 2)])  # X → Y with X ↔ Y
-fig, ax, p = dagplot(mg, labels=["X", "Y"])
+model = @dag begin
+    X → Y
+    X ↔ Y
+end
+fig, ax, p = dagplot(model)
 
 # Instrumental variable with confounding
-mg = mixed_graph(3, [(1, 2), (2, 3)], [(2, 3)])  # Z → X → Y, X ↔ Y
-fig, ax, p = dagplot(mg, labels=["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    X ↔ Y
+end
+fig, ax, p = dagplot(model)
 ```
 """
 function dagplot(mg::MixedGraph;

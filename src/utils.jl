@@ -682,11 +682,15 @@ render as maths on the edge. Set `latex=false` for plain `String` labels.
 # Examples
 
 ```julia
-g, labels = confounding_graph(["Z", "X", "Y"])
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
+g = derive_graph(model).graph  # vertices in order of appearance: Z, X, Y
 B = [0 0 0; 0.8 0 0; 0.5 1.2 3.0]  # diagonal 3.0 → self-loop on Y
-fig, ax, p = dagplot(g;
-    labels = labels,
-    elabels = structural_edge_labels(g, B),  # adds Y → Y automatically
+fig, ax, p = dagplot(g;  # plot g, which gains the self-loop
+    labels = ["Z", "X", "Y"],
+    elabels = structural_edge_labels(g, B),  # adds Y → Y to g
     elabels_fontsize = 14,
     elabels_distance = 12,
     elabels_rotation = 0,

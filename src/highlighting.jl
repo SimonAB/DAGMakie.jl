@@ -188,7 +188,11 @@ Create a DAG plot with highlighted elements.
 
 # Examples
 ```julia
-g = confounding_graph(["Z", "X", "Y"])[1]
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
+g = derive_graph(model).graph  # vertex order: Z, X, Y
 path = CausalPath([1, 2, 3]; directions = [:forward, :forward])
 highlight = highlight_from_path(path, color=:red)
 fig, ax, p = dagplot_highlighted(g, highlight, labels=["Z", "X", "Y"])

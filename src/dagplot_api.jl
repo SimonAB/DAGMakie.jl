@@ -50,18 +50,18 @@ fig, ax, p = dagplot(model)
 A `Graphs.jl` graph takes its labels as a keyword:
 
 ```julia
-using Graphs, DAGMakie, CairoMakie
+using DAGMakie, CairoMakie
 
 # Simple chain graph
-g = SimpleDiGraph(3)
-add_edge!(g, 1, 2)
-add_edge!(g, 2, 3)
+model = @dag begin
+    X → Y → Z
+end
 
-fig, ax, p = dagplot(g; labels=["X", "Y", "Z"])
+fig, ax, p = dagplot(model)
 save("dag.png", fig)
 
-# Outer labels
-fig, ax, p = dagplot(g; labels=["X", "Y", "Z"], label_position=:outer)
+# In-node labels
+fig, ax, p = dagplot(model; label_position = :inner)
 
 # Access node positions
 positions = p[:node_pos][]
@@ -97,7 +97,10 @@ expression in a Quarto or notebook chunk when you do not need the axis or plot
 objects.
 
 ```julia
-dagfigure(g; labels = ["X", "Y", "Z"])
+model = @dag begin
+    X → Y → Z
+end
+dagfigure(derive_graph(model).graph; labels = ["X", "Y", "Z"])
 ```
 """
 function dagfigure(args...; kwargs...)
@@ -231,30 +234,32 @@ limits to prevent clipping of nodes and labels.
 
 # Examples
 ```julia
-using Graphs, DAGMakie, CairoMakie
+using DAGMakie, CairoMakie
 
-g = SimpleDiGraph(3)
-add_edge!(g, 1, 2)
-add_edge!(g, 1, 3)
-add_edge!(g, 2, 3)
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
 
 # Simple usage
 fig = Figure()
 ax = Axis(fig[1, 1])
-dagplot!(ax, g, labels=["Z", "X", "Y"])
-
-# With node colours indicating roles
-dagplot!(ax, g,
-    labels=["Confounder", "Treatment", "Outcome"],
-    node_color=[NODE_COLOR_CONFOUNDER, DEFAULT_NODE_COLOR, DEFAULT_NODE_COLOR]
-)
+dagplot!(ax, model)
 
 # Multiple DAGs in one figure
-fig = Figure(size=(1200, 400))
-ax1, ax2, ax3 = Axis(fig[1, 1]), Axis(fig[1, 2]), Axis(fig[1, 3])
-dagplot!(ax1, g1, labels=["A", "B", "C"])
-dagplot!(ax2, g2, labels=["X", "Y", "Z"])
-dagplot!(ax3, g3, labels=["P", "Q", "R"])
+chain = @dag begin
+    A → B → C
+end
+fork = @dag begin
+    X → Y
+    X → Z
+end
+fig = Figure(size = (900, 320))
+dagplot!(Axis(fig[1, 1]), chain)
+dagplot!(Axis(fig[1, 2]), fork)
+dagplot!(Axis(fig[1, 3]), model;
+    node_color = [NODE_COLOR_CONFOUNDER, DEFAULT_NODE_COLOR, DEFAULT_NODE_COLOR],
+)
 ```
 """
 function dagplot!(ax, g::Graphs.AbstractGraph;

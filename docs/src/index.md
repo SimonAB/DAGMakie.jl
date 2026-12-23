@@ -150,8 +150,15 @@ Pkg.develop(path="path/to/DAGMakie.jl")
 ```@example home
 using DAGMakie, CairoMakie
 
-# Confounding DAG Z → X → Y, Z → Y (triangle layout: confounder on top)
-fig, ax, p = dagplot_confounding(["Z", "X", "Y"])
+# Confounding: Z → X → Y, Z → Y
+model = @dag begin
+    Z → X → Y
+    Z → Y
+    exposure = X
+    outcome = Y
+end
+
+fig, ax, p = dagplot(model)
 fig
 ```
 

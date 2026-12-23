@@ -192,15 +192,16 @@ Create a DAG specification from a graph with optional node labels and types.
 
 # Examples
 ```julia
-g = SimpleDiGraph(3)
-add_edge!(g, 1, 2)
-add_edge!(g, 2, 3)
+model = @dag begin
+    X → M → Y
+end
+g = derive_graph(model).graph
 
 # Simple specification with labels
-spec = DAGSpec(g, node_labels=["X", "Y", "Z"])
+spec = DAGSpec(g, node_labels=["X", "M", "Y"])
 
 # Specification with node types
-spec = DAGSpec(g, 
+spec = DAGSpec(g,
     node_labels=["Treatment", "Mediator", "Outcome"],
     node_types=[Treatment, Mediator, Outcome]
 )

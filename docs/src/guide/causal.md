@@ -165,8 +165,11 @@ extension computes a minimal backdoor set:
 
 ```julia
 using CausalInference  # activates DAGMakieCausalInferenceExt
-g, labels = confounding_graph(["Z", "X", "Y"])
-fig, ax, p = dagplot(g; color_by = :adjustment, exposure = 2, outcome = 3, labels = labels)
+model = @dag begin
+    Z → X → Y
+    Z → Y
+end
+fig, ax, p = dagplot(model; color_by = :adjustment, exposure = 2, outcome = 3)
 ```
 
 ## d-Separation titles

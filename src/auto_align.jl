@@ -40,17 +40,17 @@ edges, improving readability of causal diagrams.
 
 # Examples
 ```julia
-using Graphs, DAGMakie
+using DAGMakie
 
-g = SimpleDiGraph(3)
-add_edge!(g, 1, 2)
-add_edge!(g, 2, 3)
+model = @dag begin
+    X → Y → Z
+end
 
 # Compute positions (e.g., from a layout algorithm)
 positions = [Point2f(0, 0), Point2f(1, 0), Point2f(2, 0)]
 
 # Get optimal alignments
-aligns = compute_auto_label_aligns(g, positions)
+aligns = compute_auto_label_aligns(derive_graph(model).graph, positions)
 # aligns[1] might be (:center, :top) since edge goes right
 # aligns[2] might be (:center, :top) since edges go left and right
 # aligns[3] might be (:center, :top) since edge goes left

@@ -107,32 +107,40 @@ save("my_dag.svg", fig)           # SVG (vector)
 
 ## Common patterns
 
-Convenience constructors cover the five canonical three-variable causal motifs:
+The five canonical three-variable causal motifs, each declared with `@dag`:
 
 ```@example getting_started
+chain = @dag begin
+    X → Y → Z
+end
+fork = @dag begin
+    Y → X
+    Y → Z
+end
+collider = @dag begin
+    X → Y
+    Z → Y
+end
+confounding = @dag begin
+    Z → X → Y
+    Z → Y
+end
+mediation = @dag begin
+    X → M → Y
+    X → Y
+end
+
 fig = Figure(size = (1100, 220))
-ax1 = Axis(fig[1, 1], title = "Chain")
-ax2 = Axis(fig[1, 2], title = "Fork")
-ax3 = Axis(fig[1, 3], title = "Collider")
-ax4 = Axis(fig[1, 4], title = "Confounding")
-ax5 = Axis(fig[1, 5], title = "Mediation")
-
-g_chain, _ = chain_graph(["X", "Y", "Z"])
-g_fork, _ = fork_graph(["X", "Y", "Z"])
-g_collider, _ = collider_graph(["X", "Y", "Z"])
-# Triangle layout is applied automatically for confounding and mediation
-g_conf, _ = confounding_graph(["Z", "X", "Y"])
-g_med, _ = mediation_graph(["X", "M", "Y"])
-
-dagplot!(ax1, g_chain; labels = ["X", "Y", "Z"])
-dagplot!(ax2, g_fork; labels = ["X", "Y", "Z"])
-dagplot!(ax3, g_collider; labels = ["X", "Y", "Z"])
-dagplot!(ax4, g_conf; labels = ["Z", "X", "Y"])
-dagplot!(ax5, g_med; labels = ["X", "M", "Y"])
+motifs = ["Chain" => chain, "Fork" => fork, "Collider" => collider,
+    "Confounding" => confounding, "Mediation" => mediation]
+for (column, (title, model)) in enumerate(motifs)
+    dagplot!(Axis(fig[1, column]; title), model)
+end
 fig
 ```
 
-Each pattern also has a stand-alone one-liner returning `(fig, ax, p)`:
+When you only need a labelled picture of a motif, each also has a one-liner
+returning `(fig, ax, p)`:
 
 ```julia
 fig, ax, p = dagplot_chain(["X", "Y", "Z"])

@@ -26,9 +26,6 @@ Identification and `do(·)` calculus are delegated to upstream causal packages.
 [CausalInference.jl](https://github.com/mschauer/CausalInference.jl) ·
 [CausalDynamics.jl](https://github.com/SimonAB/CausalDynamics.jl)
 
-Source release **0.1.12** includes the label-alignment corrections in
-[CHANGELOG.md](CHANGELOG.md) and is registered in General.
-
 ## Installation
 
 ```julia
@@ -87,7 +84,8 @@ fig, ax, p = dagplot(model;
 
 ![Confounding DAG](docs/images/confounding_dag.png)
 
-Common patterns:
+For a labelled picture of a common motif, without building a model, there are
+also one-liners:
 
 ```julia
 fig, ax, p = dagplot_chain(["X₁", "X₂", "X₃"])

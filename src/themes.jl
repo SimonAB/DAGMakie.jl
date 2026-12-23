@@ -21,12 +21,16 @@ causal diagrams with focus on the graph structure.
 ```julia
 using CairoMakie, DAGMakie
 
+model = @dag begin
+    X → Y → Z
+end
+
 # Apply theme globally
 set_theme!(dag_theme())
 
 # Or use with_theme for a single plot
 with_theme(dag_theme()) do
-    dagplot(g, labels=["X", "Y", "Z"])
+    dagplot(model)
 end
 ```
 """
