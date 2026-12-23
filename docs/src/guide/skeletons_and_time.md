@@ -68,16 +68,18 @@ Pass scalar node indices or `(variable_index, time_index)` tuples for
 using Graphs, DAGMakie, CairoMakie
 
 # W, A, Y × two occasions (CausalDynamics unroll order).
-g = SimpleDiGraph(6)
-add_edge!(g, 1, 2)  # W₁ → A₁
-add_edge!(g, 1, 3)  # W₁ → Y₁
-add_edge!(g, 4, 5)  # W₂ → A₂
-add_edge!(g, 4, 6)  # W₂ → Y₂
-add_edge!(g, 2, 5)  # A₁ → A₂
-add_edge!(g, 2, 6)  # A₁ → Y₂
+# Vertex order follows first appearance, so declare each occasion in turn.
+model = @dag begin
+    W₁ → A₁
+    W₁ → Y₁
+    W₂ → A₂
+    W₂ → Y₂
+    A₁ → A₂
+    A₁ → Y₂
+end
 
 fig, ax, p = dagplot_time_indexed(
-    g, 3, 2;
+    derive_graph(model).graph, 3, 2;
     labels = ["W₁", "A₁", "Y₁", "W₂", "A₂", "Y₂"],
     color_by = :ancestors,
     exposure = (2, 1),
@@ -106,17 +108,20 @@ lanes or grouping, separately from causal arrows.
 using Graphs, DAGMakie, CairoMakie
 
 keys = [(:diagnosis, 0), (:pasture, nothing), (:weight, 0), (:weight, 1)]
-g = SimpleDiGraph(4)
-add_edge!(g, 1, 2)  # diagnosis[0] → pasture
-add_edge!(g, 1, 3)  # diagnosis[0] → weight[0]
-add_edge!(g, 2, 4)  # pasture → weight[1]
+# Vertex order follows first appearance and must match `keys`.
+model = @dag begin
+    diagnosis₀ → pasture
+    diagnosis₀ → weight₀
+    pasture → weight₁
+end
 
 fig, ax, p = dagplot_temporal(
-    g,
+    derive_graph(model).graph,
     keys;
     onset_times = [0, 1, 0, 0],  # placement of the single-node key (:pasture, nothing)
     value_representations = [:state, :attribute, :state, :state],
     labels = ["diagnosis[0]", "pasture", "weight[0]", "weight[1]"],
+    dx = 3.0,
 )
 fig
 ```

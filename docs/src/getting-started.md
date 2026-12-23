@@ -150,11 +150,19 @@ To compose multiple panels in a single `Figure`, pass `Axis` objects to
 `dagplot!`:
 
 ```julia
+model_a = @dag begin
+    habitat → grazing → recruitment
+end
+model_b = @dag begin
+    habitat → grazing
+    habitat → recruitment
+end
+
 fig = Figure(size = (720, 260))
 ax1 = Axis(fig[1, 1], title = "Panel A")
 ax2 = Axis(fig[1, 2], title = "Panel B")
-dagplot!(ax1, g1; labels = labels1)
-dagplot!(ax2, g2; labels = labels2)
+dagplot!(ax1, model_a)
+dagplot!(ax2, model_b)
 ```
 
 ## Curved edges (skip chords)
@@ -189,10 +197,11 @@ supports (from-onset attributes) stay circles unless you pass that representatio
 
 ```@example getting_started
 keys = [(:pasture, nothing), (:burden, 0)]
-g = SimpleDiGraph(2)
-add_edge!(g, 1, 2)
+model_t = @dag begin
+    pasture → burden
+end
 fig, ax, p = dagplot_temporal(
-    g,
+    derive_graph(model_t).graph,
     keys;
     onset_times = [0, 0],
     value_representations = [:attribute, :interval_summary],

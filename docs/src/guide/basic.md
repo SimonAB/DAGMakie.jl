@@ -329,16 +329,18 @@ meaning. Plate membership arranges vertices visually and leaves the graph's
 edges and statistical assumptions as supplied by the caller.
 
 ```@example
-using DAGMakie, CairoMakie, Graphs
+using DAGMakie, CairoMakie
 
-g = SimpleDiGraph(5)
-for (src, dst) in [(1, 3), (1, 5), (2, 3), (4, 5)]
-    add_edge!(g, src, dst)
+model = @dag begin
+    A₁ → Y₁
+    A₂ → Y₂
+    Site → Y₁
+    Site → Y₂
 end
-group = [nothing, 1, 1, 2, 2]
+group = [1, 1, 2, 2, nothing]  # vertex order: A₁, Y₁, A₂, Y₂, Site
 fig, _, _ = dagplot_hierarchical(
-    g, group;
-    labels = ["Site", "A₁", "Y₁", "A₂", "Y₂"],
+    derive_graph(model).graph, group;
+    labels = ["A₁", "Y₁", "A₂", "Y₂", "Site"],
     group_labels = Dict(1 => "Unit 1", 2 => "Unit 2"),
     plate_padding = 0.55,
 )
