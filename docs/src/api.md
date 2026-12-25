@@ -6,7 +6,7 @@ CurrentModule = DAGMakie
 
 Public symbols in `DAGMakie` are organised across five reference pages:
 
-- [Plotting](api/plotting.md) — [`dagplot`](@ref), [`dagplot!`](@ref),
+- [Plotting](api/plotting.md) — [`dagplot`](@ref), [`dagplot!`](@ref), [`dagplot_reduced`](@ref),
   convenience pattern plotters, edge labels/terminals, and visual-grammar
   (IDAG / DiD SWIG) helpers.
 - [Specs & graphs](api/specs_and_graphs.md) — `NodeType`, `EdgeType`, `DAGSpec`,

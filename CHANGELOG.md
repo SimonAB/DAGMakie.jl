@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-25
+
+### Added
+
+- `dagplot_reduced(g; transitive_reduction=false, warn_noncausal=true, labels=nothing, title=nothing, kwargs...)` for rendering `AbstractGraph` and `MixedGraph` diagrams with optional visual-only transitive reduction on acyclic directed edges while preserving bidirected edges and appending a non-causal warning to the title unless `warn_noncausal=false`. Documented the `CausalDynamics.jl` extension methods for `CausalGraph` and `TemporalUnrolling`.
+
 ## [0.5.2] - 2026-12-25
 
 ### Added

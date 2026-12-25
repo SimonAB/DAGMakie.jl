@@ -29,6 +29,7 @@ using Makie: Point2f
     include("test_highlighting.jl")
     include("test_interventions.jl")
     include("test_dagplot.jl")
+    include("test_dagplot_reduced.jl")
     include("test_visual_grammar.jl")
     include("test_smart.jl")
     include("test_perf.jl")

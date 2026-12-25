@@ -9,6 +9,7 @@ CurrentModule = DAGMakie
 ```@docs
 dagplot
 dagplot!
+dagplot_reduced
 dagplot_hierarchical
 dagplot_hierarchical!
 dagfigure

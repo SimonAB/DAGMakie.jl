@@ -321,6 +321,28 @@ fig, ax, p = dagplot(model;
 fig
 ```
 
+## Reduced views (`dagplot_reduced`)
+
+Use [`dagplot_reduced`](@ref) when you want a visual-only transitive reduction
+of an acyclic graph (`transitive_reduction = true`), omitting directed edges
+`u → v` that are already connected by another directed path of length ≥ 2 while
+preserving any bidirected edges on a [`MixedGraph`](@ref). Because transitive
+reduction drops direct causal links and is **not** causally equivalent, the plot
+title appends `" (visual-only transitive reduction; not causally equivalent)"`
+unless `warn_noncausal = false`.
+
+```@example basic
+fig, ax, p = dagplot_reduced(g;
+    labels = labels,
+    transitive_reduction = true,
+)
+fig
+```
+
+When `CausalDynamics.jl` is loaded, `CausalDynamicsDAGMakieExt` extends
+`dagplot_reduced(::CausalGraph)` and `dagplot_reduced(::TemporalUnrolling)` with
+`keep`, `groups`, `query`, and `allow_cycles`.
+
 ## Draw clustered units in plates
 
 In a study with a shared site effect, draw a plate for each measured unit and

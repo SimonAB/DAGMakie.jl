@@ -83,6 +83,7 @@ include("smart.jl")
 include("temporal_smart.jl")
 include("dagplot.jl")
 include("dagplot_state.jl")
+include("dagplot_reduced.jl")
 include("path_graph.jl")
 export path_graph_data, dagplot_path_graph
 include("dagitty_io.jl")
@@ -100,7 +101,7 @@ include("hierarchical_layout.jl")
 # =============================================================================
 
 # Main plotting functions
-export dagplot, dagplot!, dagfigure
+export dagplot, dagplot!, dagplot_reduced, dagfigure
 export dagfigure_dsep, dagfigure_backdoor, dagfigure_do_comparison
 
 # Editable graph state
