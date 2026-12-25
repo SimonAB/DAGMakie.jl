@@ -1,7 +1,7 @@
 name = "DAGMakie"
 uuid = "4e3bd891-6b6d-4d36-a31e-f0404dd10c7d"
 license = "MIT"
-version = "0.6.0"
+version = "0.5.2"
 authors = ["Simon A. Babayan <simon.babayan@glasgow.ac.uk>"]
 repo = "https://github.com/SimonAB/DAGMakie.jl.git"
 
@@ -29,7 +29,7 @@ DAGMakieCausalInferenceExt = "CausalInference"
 [compat]
 Bonito = "4.2, 5"
 CairoMakie = "0.15"
-CausalDynamics = "0.9, 0.10, 0.11"
+CausalDynamics = "0.9, 0.10"
 CausalInference = "0.19.4"
 GraphMakie = "0.6.6"
 Graphs = "1"
