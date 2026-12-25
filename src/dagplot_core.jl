@@ -2,6 +2,45 @@
 
 """Internal `dagplot!` body and `DAGSpec` dispatch."""
 
+"""Composite a potentially translucent node colour over an opaque axis background so node markers cleanly mask source/target edge tails."""
+function _resolve_axis_bg_rgb(ax)
+    bg_raw = try
+        ax.backgroundcolor[]
+    catch
+        :white
+    end
+    c = try
+        RGBAf(Makie.to_color(bg_raw))
+    catch
+        RGBAf(1f0, 1f0, 1f0, 1f0)
+    end
+    return c.alpha > 0f0 ? c : RGBAf(1f0, 1f0, 1f0, 1f0)
+end
+
+function _opaque_node_color(val, bg::RGBAf)
+    c = try
+        RGBAf(Makie.to_color(val))
+    catch
+        return val
+    end
+    c.alpha >= 1f0 && return val
+    a = clamp(c.alpha, 0f0, 1f0)
+    return RGBAf(
+        bg.r * (1f0 - a) + c.r * a,
+        bg.g * (1f0 - a) + c.g * a,
+        bg.b * (1f0 - a) + c.b * a,
+        1f0,
+    )
+end
+
+function _opaque_node_colors(colours, ax)
+    bg = _resolve_axis_bg_rgb(ax)
+    if colours isa AbstractVector
+        return [_opaque_node_color(c, bg) for c in colours]
+    end
+    return _opaque_node_color(colours, bg)
+end
+
 """
 Internal plotting body for [`dagplot!`](@ref) after colouring-kwargs merging.
 """
@@ -249,10 +288,11 @@ function _dagplot_core!(ax, g::Graphs.AbstractGraph;
         routing_specs,
     )
 
+    opaque_node_colours = _opaque_node_colors(node_colours, ax)
     p = graphplot!(ax, g;
         layout = layout_result.positions,
         node_size = node_sizes,
-        node_color = node_colours,
+        node_color = opaque_node_colours,
         node_strokewidth = node_strokewidths,
         node_strokecolor = node_strokecolours,
         node_marker = node_markers,

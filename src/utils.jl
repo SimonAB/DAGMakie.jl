@@ -372,6 +372,70 @@ function _segment_circle_hit(p1::Point2f, p2::Point2f, centre::Point2f, radius::
 end
 
 """
+    trim_polyline_to_pixel_circles(path, centre_start, radius_start_px, centre_end, radius_end_px, to_px)
+
+Trim a data-space polyline so its endpoints lie on exact pixel-space circles of
+radii `radius_start_px` and `radius_end_px` around `centre_start` and
+`centre_end`. Unlike isotropic data-space trimming, this keeps curved edges
+anchored to marker perimeters on non-square axes and custom `limits!`.
+"""
+function trim_polyline_to_pixel_circles(
+    path::AbstractVector,
+    centre_start::Point2f,
+    radius_start_px::Real,
+    centre_end::Point2f,
+    radius_end_px::Real,
+    to_px,
+)
+    @assert length(path) >= 2 "A polyline requires at least two points."
+    ordered = Point2f.(path)
+    px_pts = Point2f[Point2f(to_px(pt)) for pt in ordered]
+    c0_px = Point2f(to_px(centre_start))
+    c1_px = Point2f(to_px(centre_end))
+    r0 = max(Float64(radius_start_px), 0.0)
+    r1 = max(Float64(radius_end_px), 0.0)
+
+    function _hit_data_point(c_px::Point2f, r_px::Float64; from_start::Bool)
+        r_px <= 0.0 && return from_start ? ordered[1] : ordered[end]
+        n = length(ordered)
+        indices = from_start ? (1:(n - 1)) : ((n - 1):-1:1)
+        for idx in indices
+            d1 = norm(px_pts[idx] - c_px)
+            d2 = norm(px_pts[idx + 1] - c_px)
+            if abs(d1 - r_px) <= 1e-6
+                return ordered[idx]
+            elseif abs(d2 - r_px) <= 1e-6
+                return ordered[idx + 1]
+            elseif (d1 - r_px) * (d2 - r_px) <= 0
+                t = abs(d2 - d1) <= 1e-9 ? 0.5 : (r_px - d1) / (d2 - d1)
+                return Point2f(ordered[idx] + Float32(clamp(t, 0.0, 1.0)) * (ordered[idx + 1] - ordered[idx]))
+            end
+        end
+        return from_start ? ordered[1] : ordered[end]
+    end
+
+    start_point = _hit_data_point(c0_px, r0; from_start = true)
+    end_point = _hit_data_point(c1_px, r1; from_start = false)
+
+    trimmed = Point2f[start_point]
+    for (pt, pt_px) in zip(ordered, px_pts)
+        if norm(pt_px - c0_px) < r0 - 1e-6
+            continue
+        end
+        if norm(pt_px - c1_px) < r1 - 1e-6
+            break
+        end
+        if norm(pt - trimmed[end]) > 1e-8
+            push!(trimmed, pt)
+        end
+    end
+    if norm(trimmed[end] - end_point) > 1e-8
+        push!(trimmed, end_point)
+    end
+    return length(trimmed) < 2 ? Point2f[start_point, end_point] : trimmed
+end
+
+"""
     polyline_point_at_distance(path, distance_px, to_px; from_start=true)
 
 Return the point `distance_px` pixels along a polyline.

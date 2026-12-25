@@ -210,4 +210,27 @@ using Makie: Point2f
         @test length(positions) == 5
         @test length(unique(round.([pt[2] for pt in positions]; digits = 3))) >= 2
     end
+
+    @testset "Pixel-space bidirected perimeter trimming on anisotropic axes" begin
+        mg = MixedGraph(2)
+        add_directed_edge!(mg, 1, 2)
+        add_bidirected_edge!(mg, 1, 2)
+        # Anisotropic transform: 1 data x-unit = 40 px, 1 data y-unit = 120 px (3:1 stretch)
+        to_px_aniso(pt) = Point2f(40f0 * pt[1], 120f0 * pt[2])
+        positions = [Point2f(0f0, 0f0), Point2f(4f0, 2f0)]
+        geom = DAGMakie.compute_bidirected_geometry(
+            mg, positions, [:circle, :circle], [24, 24], to_px_aniso;
+            curvature = 0.3, arrow_size = 8,
+        )
+        @test length(geom.paths) == 1
+        trimmed = geom.paths[1]
+        # Endpoints must lie at exact pixel perimeter distance (~12 px + arrow offset)
+        ds = to_px_aniso(first(trimmed)) - to_px_aniso(positions[1])
+        de = to_px_aniso(last(trimmed))  - to_px_aniso(positions[2])
+        d_start_px = hypot(ds[1], ds[2])
+        d_end_px   = hypot(de[1], de[2])
+        @test 8.0 <= d_start_px <= 22.0
+        @test 8.0 <= d_end_px   <= 22.0
+        @test isapprox(d_start_px, d_end_px; atol = 1.5)
+    end
 end

@@ -351,8 +351,15 @@ function dagplot!(ax, mg::MixedGraph;
     if num_bidirected_edges(mg) > 0
         positions = p[:node_pos][]
         style_config = _resolve_style(style)
-        resolved_node_size = _fill_attribute(something(node_size, style_config.node_size), Graphs.nv(mg))
-        resolved_node_marker = _fill_attribute(something(node_marker, :circle), Graphs.nv(mg))
+        default_ns = outer_labels ? OUTER_LABEL_NODE_SIZE : style_config.node_size
+        resolved_node_size = _fill_attribute(
+            _plot_attr(p, :node_size, something(node_size, default_ns)),
+            Graphs.nv(mg),
+        )
+        resolved_node_marker = _fill_attribute(
+            _plot_attr(p, :node_marker, something(node_marker, :circle)),
+            Graphs.nv(mg),
+        )
         resolved_padding = something(padding, style_config.padding)
         resolved_label_distance = something(nlabels_distance, style_config.label_distance)
         resolved_label_fontsize = something(nlabels_fontsize, style_config.label_fontsize)

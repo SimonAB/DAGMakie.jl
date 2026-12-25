@@ -330,14 +330,13 @@ function compute_bidirected_geometry(
             arrow_size,
         )
 
-        r_start = pixel_length_to_data(start_distance, to_px)
-        r_end = pixel_length_to_data(end_distance, to_px)
-        trimmed_path = trim_polyline_to_circles(
+        trimmed_path = trim_polyline_to_pixel_circles(
             path,
             Point2f(positions[i]),
-            r_start,
+            start_distance,
             Point2f(positions[j]),
-            r_end,
+            end_distance,
+            to_px,
         )
         length(trimmed_path) < 2 && (trimmed_path = path)
 

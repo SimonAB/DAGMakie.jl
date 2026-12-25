@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-25
+
+### Fixed
+
+- Composite translucent node fills (`alpha < 1`, including unfilled `Latent` markers) over the axis background in `_dagplot_core!` so opaque node markers cleanly mask source/target edge tails at the node perimeter.
+- Trim `MixedGraph` bidirected (`↔`) polylines against exact pixel-space marker circles (`trim_polyline_to_pixel_circles`) instead of isotropic x-axis data circles, and resolve actual `node_size` from the rendered plot so bidirected arcs stay anchored to node perimeters on anisotropic axes and custom `limits!`.
+
+### Improved
+
+- In `dagplot_hierarchical!`, automatically expand default `node_gap` (`1.6 -> 2.35`) and draw a two-pass white label halo (`label_halo = :auto | true | false`) on dense plates (`ne/nv > 2.5`) so interior node labels remain legible when bundled curved edges pass nearby.
+
 ## [0.5.3] - 2026-12-25
 
 ### Added

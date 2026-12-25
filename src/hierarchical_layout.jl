@@ -649,7 +649,7 @@ function dagplot_hierarchical!(
     plate_padding::Real = 0.35,
     plate_gap::Real = 0.8,
     layer_gap::Real = 2.0,
-    node_gap::Real = 1.6,
+    node_gap::Union{Nothing, Real} = nothing,
     global_gap::Real = 1.2,
     orientation::Symbol = :lr,
     plate_color = _PLATE_FILL_DEFAULT,
@@ -659,8 +659,15 @@ function dagplot_hierarchical!(
     plate_corner_radius::Real = 0.14,
     plate_label_fontsize::Real = 12,
     plate_label_color = _PLATE_LABEL_COLOR_DEFAULT,
+    label_halo::Union{Symbol, Bool} = :auto,
+    label_halo_color = :white,
+    label_halo_width::Real = 3.2,
     kwargs...,
 )
+    base_g_density = g isa MixedGraph ? g.directed : g
+    is_dense_plate = (Graphs.ne(base_g_density) / max(1, Graphs.nv(base_g_density))) > 2.5
+    resolved_node_gap = node_gap === nothing ? (is_dense_plate ? 2.35 : 1.6) : Float64(node_gap)
+
     layout_res = hierarchical_plate_layout(
         g,
         groups;
@@ -668,7 +675,7 @@ function dagplot_hierarchical!(
         plate_gap = plate_gap,
         group_labels = group_labels,
         layer_gap = layer_gap,
-        node_gap = node_gap,
+        node_gap = resolved_node_gap,
         global_gap = global_gap,
         orientation = orientation,
     )
@@ -732,7 +739,43 @@ function dagplot_hierarchical!(
         plot_kwargs[:nlabels_align] = _hierarchical_label_aligns(g, layout_res, effective_routing)
     end
 
+    use_label_halo = (label_halo === true) || (label_halo === :auto && is_dense_plate)
+    orig_nlabels_color = get(plot_kwargs, :nlabels_color, nothing)
+    if use_label_halo && outer_labels && resolved_nlabels !== nothing
+        # Hide GraphMakie's base label text so our two-pass halo + foreground text
+        # renders cleanly with zero double-printing on diagonal alignments.
+        plot_kwargs[:nlabels_color] = RGBAf(0f0, 0f0, 0f0, 0f0)
+    end
     p = dagplot!(ax, g; layout = layout_res.positions, plot_kwargs...)
+
+    if use_label_halo && outer_labels && resolved_nlabels !== nothing
+        h_pos = p[:node_pos][]
+        h_align = _plot_attr(p, :nlabels_align, get(plot_kwargs, :nlabels_align, DEFAULT_LABEL_ALIGN))
+        h_dist = _plot_attr(p, :nlabels_distance, OUTER_LABEL_DISTANCE)
+        h_fs = _plot_attr(p, :nlabels_fontsize, DEFAULT_LABEL_FONTSIZE)
+        h_col = something(orig_nlabels_color, OUTER_LABEL_COLOR)
+        for i in eachindex(h_pos)
+            lbl = i <= length(resolved_nlabels) ? string(resolved_nlabels[i]) : ""
+            isempty(lbl) && continue
+            al = h_align isa AbstractVector ? h_align[i] : h_align
+            d = Float64(h_dist isa AbstractVector ? h_dist[i] : h_dist)
+            dx = al[1] === :left ? 1.0 : (al[1] === :right ? -1.0 : 0.0)
+            dy = al[2] === :bottom ? 1.0 : (al[2] === :top ? -1.0 : 0.0)
+            len = hypot(dx, dy)
+            ox = len > 0.0 ? d * dx / len : 0.0
+            oy = len > 0.0 ? d * dy / len : 0.0
+            col_i = h_col isa AbstractVector ? h_col[i] : h_col
+            text!(ax, h_pos[i];
+                text = lbl, align = al, offset = (ox, oy),
+                fontsize = h_fs, color = label_halo_color,
+                strokecolor = label_halo_color, strokewidth = Float64(label_halo_width),
+            )
+            text!(ax, h_pos[i];
+                text = lbl, align = al, offset = (ox, oy),
+                fontsize = h_fs, color = col_i,
+            )
+        end
+    end
 
     extra_pts = Point2f[]
     base_g = g isa MixedGraph ? g.directed : g

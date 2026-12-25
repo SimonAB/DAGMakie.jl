@@ -218,4 +218,33 @@ using Graphs: SimpleDiGraph, SimpleGraph, add_edge!, nv
         @test fig_v isa Figure
         @test length(p_v[:node_pos][]) == 5
     end
+
+    @testset "Dense plate automatic label halo and expanded vertical spacing" begin
+        # Dense 8-node, 24-edge DAG (density = 3.0 > 2.5)
+        g_dense = SimpleDiGraph(8)
+        for i in 1:7, j in (i + 1):8
+            if (j - i) <= 4
+                add_edge!(g_dense, i, j)
+            end
+        end
+        @test ne(g_dense) / nv(g_dense) > 2.5
+        groups = Dict(1 => nothing, 2 => nothing, 3 => :u, 4 => :u, 5 => :u, 6 => :u, 7 => :u, 8 => :u)
+        fig_d, ax_d, p_d = dagplot_hierarchical(g_dense, groups;
+            labels = ["G$i" for i in 1:8],
+            group_labels = Dict(:u => "Unit"),
+        )
+        @test fig_d isa Figure
+        # Dense plate draws white halo + foreground text overlays (2 per labelled node)
+        n_text_dense = count(pl -> pl isa Makie.Text, ax_d.scene.plots)
+        @test n_text_dense >= 1 + 2 * 8
+
+        # Explicit label_halo = false suppresses halo overlays
+        fig_no, ax_no, p_no = dagplot_hierarchical(g_dense, groups;
+            labels = ["G$i" for i in 1:8],
+            label_halo = false,
+        )
+        @test fig_no isa Figure
+        n_text_no = count(pl -> pl isa Makie.Text, ax_no.scene.plots)
+        @test n_text_no < n_text_dense
+    end
 end

@@ -292,4 +292,25 @@
         
         @test fig isa Makie.Figure
     end
+
+    @testset "Translucent node fills are composited opaque over axis background" begin
+        g = SimpleDiGraph(2)
+        add_edge!(g, 1, 2)
+        fig = Figure(size = (400, 260), backgroundcolor = :white)
+        ax = Axis(fig[1, 1], backgroundcolor = :white)
+        p = dagplot!(ax, g;
+            labels = ["A", "B"],
+            node_color = [RGBAf(0.8f0, 0.2f0, 0.1f0, 0.25f0), RGBAf(0.1f0, 0.5f0, 0.6f0, 0.0f0)],
+        )
+        cols = p[:node_color][]
+        @test length(cols) == 2
+        @test all(c -> Makie.to_color(c).alpha == 1.0f0, cols)
+        # First node is 25% red over white -> r ≈ 0.95, g ≈ 0.80, b ≈ 0.775
+        c1 = Makie.to_color(cols[1])
+        @test isapprox(c1.r, 0.95f0; atol = 1e-2)
+        @test isapprox(c1.g, 0.80f0; atol = 1e-2)
+        # Second node had alpha=0 over white -> pure opaque white
+        c2 = Makie.to_color(cols[2])
+        @test isapprox(c2.r, 1.0f0; atol = 1e-2) && isapprox(c2.g, 1.0f0; atol = 1e-2) && isapprox(c2.b, 1.0f0; atol = 1e-2)
+    end
 end
