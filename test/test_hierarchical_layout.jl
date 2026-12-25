@@ -130,4 +130,92 @@ using Graphs: SimpleDiGraph, SimpleGraph, add_edge!, nv
         fig_u, _ax_u, _p_u = dagplot_hierarchical(ug, [1, 1, 2]; labels = ["A", "B", "C"])
         @test fig_u isa Figure
     end
+
+    @testset "tight axis limits, curved dense edges, and smart label alignment" begin
+        # Plate 1 has a skip-layer edge 2 -> 4 passing straight through 3;
+        # Global node 1 fans to 3 units.
+        g = SimpleDiGraph(8)
+        add_edge!(g, 1, 2)
+        add_edge!(g, 1, 5)
+        add_edge!(g, 1, 7)
+        add_edge!(g, 2, 3)
+        add_edge!(g, 3, 4)
+        add_edge!(g, 2, 4)
+        add_edge!(g, 5, 6)
+        add_edge!(g, 7, 8)
+
+        groups = Union{Nothing, Int}[nothing, 1, 1, 1, 2, 2, 3, 3]
+        labels = ["G", "X₁", "M₁", "Y₁", "X₂", "Y₂", "X₃", "Y₃"]
+        res = hierarchical_plate_layout(g, groups)
+        fig, ax, p = dagplot_hierarchical(g, groups; labels = labels)
+        @test fig isa Figure
+
+        # Cross-layer / obstacle edge 2 -> 4 gets curved waypoints
+        wps = p[:waypoints][]
+        @test any(!isempty, wps)
+        @test p[:nlabels_align][] isa Vector{Tuple{Symbol, Symbol}}
+        @test length(p[:nlabels_align][]) == nv(g)
+
+        # Axis limits tightly enclose plates + globals without huge outer margins
+        xlim, ylim = ax.limits[]
+        plate_xmin = minimum(pl.xmin for pl in res.plates)
+        plate_xmax = maximum(pl.xmax for pl in res.plates)
+        plate_ymin = minimum(pl.ymin for pl in res.plates)
+        top_y = max(maximum(pl.ymax for pl in res.plates), res.positions[1][2])
+        content_x = plate_xmax - plate_xmin
+        content_y = top_y - plate_ymin
+        @test xlim[1] <= plate_xmin
+        @test xlim[2] >= plate_xmax
+        @test ylim[1] <= plate_ymin
+        @test ylim[2] >= top_y
+        @test (xlim[2] - xlim[1]) < content_x + 0.35 * content_x + 1.0
+        @test (ylim[2] - ylim[1]) < content_y + 0.45 * content_y + 1.0
+    end
+
+    @testset "dagplot_hierarchical on DAGState (latents, selection, bidirected edges)" begin
+        state = DAGState(; graph_kind = :dag)
+        apply_command!(state, AddNode(NodeID("G"), "Global"; node_type = Observed))
+        apply_command!(state, AddNode(NodeID("U"), "Unmeasured"; node_type = Latent))
+        apply_command!(state, AddNode(NodeID("A"), "Exposure"))
+        apply_command!(state, AddNode(NodeID("Y"), "Outcome"))
+        apply_command!(state, AddNode(NodeID("S"), "Selection"; metadata = Dict(:selection => true)))
+        apply_command!(state, AddEdge(NodeID("G"), NodeID("A")))
+        apply_command!(state, AddEdge(NodeID("U"), NodeID("A")))
+        apply_command!(state, AddEdge(NodeID("U"), NodeID("Y")))
+        apply_command!(state, AddEdge(NodeID("A"), NodeID("Y")))
+        apply_command!(state, AddEdge(NodeID("Y"), NodeID("S")))
+        apply_command!(state, AddEdge(NodeID("G"), NodeID("Y"); edge_type = Bidirected))
+        apply_command!(state, SetQuery(DAGQuery(
+            exposure = [NodeID("A")],
+            outcome = [NodeID("Y")],
+            latent = [NodeID("U")],
+            conditioning = [NodeID("S")],
+        )))
+
+        groups = Dict(
+            NodeID("U") => 1,
+            NodeID("A") => 1,
+            NodeID("Y") => 1,
+            NodeID("S") => 1,
+        )
+        fig, ax, p = dagplot_hierarchical(
+            state,
+            groups;
+            group_labels = Dict(1 => "Cluster 1"),
+        )
+        @test fig isa Figure
+        @test length(p[:node_pos][]) == 5
+        # Latent U (idx 2) styled as Latent; Selection S (idx 5) styled as :rect
+        @test p[:node_color][][2] == DAGMakie.node_type_color(Latent)
+        @test p[:node_marker][][5] === :rect
+        @test p[:node_strokewidth][][5] >= 2.2
+        if !(DAGMakie.Makie.current_backend() isa Missing)
+            @test occursin("<svg", sprint(show, MIME("image/svg+xml"), fig))
+        end
+
+        # Vector groups also work directly on DAGState
+        fig_v, _ax_v, p_v = dagplot_hierarchical(state, Union{Nothing, Symbol}[nothing, :u1, :u1, :u1, :u1])
+        @test fig_v isa Figure
+        @test length(p_v[:node_pos][]) == 5
+    end
 end

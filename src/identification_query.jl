@@ -50,7 +50,11 @@ search, distinguished by `identification_status = :not_identified_by_procedure`.
 Conditioning controls path diagnostics and adjustment validation without
 altering the target estimand.
 """
-function evaluate_query(state::DAGState)
+function evaluate_query(
+    state::DAGState;
+    max_path_nodes::Int = 40,
+    max_path_edges::Int = max(160, 4 * max_path_nodes),
+)
     query = state.query
     length(query.exposure) == length(query.outcome) == 1 ||
         return _unsupported_query("Select one exposure and one outcome.")
@@ -76,7 +80,10 @@ function evaluate_query(state::DAGState)
 
     adapter = Base.get_extension(@__MODULE__, :DAGMakieCausalInferenceExt)
     adapter === nothing && return _unsupported_query("Load CausalInference to evaluate this query.")
-    return adapter.evaluate_state_query(state, exposure, outcome, latent)
+    return adapter.evaluate_state_query(
+        state, exposure, outcome, latent;
+        max_path_nodes, max_path_edges,
+    )
 end
 
 """
@@ -85,7 +92,13 @@ end
 Validate an edit and evaluate the proposed graph, returning `(; diff, result)`.
 The original state, revisions and undo/redo stacks remain intact.
 """
-function preview_command(state::DAGState, command::Command; expected_revision = nothing)
+function preview_command(
+    state::DAGState,
+    command::Command;
+    expected_revision = nothing,
+    max_path_nodes::Int = 40,
+    max_path_edges::Int = max(160, 4 * max_path_nodes),
+)
     history = if command isa Union{Undo, Redo}
         DAGHistory(copy(state.history.undo), copy(state.history.redo))
     else
@@ -95,5 +108,5 @@ function preview_command(state::DAGState, command::Command; expected_revision = 
         state.semantics, state.layout, state.query, state.revision, state.semantic_revision, history,
     )
     diff = apply_command!(proposed, command; expected_revision)
-    return (; diff, result = evaluate_query(proposed))
+    return (; diff, result = evaluate_query(proposed; max_path_nodes, max_path_edges))
 end

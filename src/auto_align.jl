@@ -280,7 +280,11 @@ function resolve_auto_align_label_settings(
     distance_explicit::Bool = false,
     color_explicit::Bool = false,
 )
-    resolved_align = compute_auto_label_aligns(g, positions)
+    resolved_align = if align isa AbstractVector && length(align) == Graphs.nv(g)
+        align
+    else
+        compute_auto_label_aligns(g, positions)
+    end
     resolved_distance = if !distance_explicit && (distance == 0 || distance === 0.0)
         OUTER_LABEL_DISTANCE
     else

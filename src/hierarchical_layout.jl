@@ -65,7 +65,8 @@ function hierarchical_plate_layout(
     isfinite(node_gap) && node_gap > 0 || throw(ArgumentError("node_gap must be finite and positive"))
     orientation in (:lr, :rl, :tb, :bt) || throw(ArgumentError("orientation must be :lr, :rl, :tb or :bt"))
 
-    n = Graphs.nv(g)
+    base_g = g isa MixedGraph ? g.directed : g
+    n = Graphs.nv(base_g)
     PlateEntry = NamedTuple{
         (:group, :label, :xmin, :xmax, :ymin, :ymax, :vertices),
         Tuple{Any, String, Float64, Float64, Float64, Float64, Vector{Int}},
@@ -80,7 +81,7 @@ function hierarchical_plate_layout(
 
     if isempty(ordered_groups)
         lay = compute_graph_layout(
-            g;
+            base_g;
             orientation = orientation,
             layer_gap = layer_gap,
             node_gap = node_gap,
@@ -98,7 +99,7 @@ function hierarchical_plate_layout(
     for (plate_idx, grp) in enumerate(ordered_groups)
         verts = group_vertices[grp]
         local_pos = _layout_plate_subgraph(
-            g, verts;
+            base_g, verts;
             orientation = orientation,
             layer_gap = layer_gap,
             node_gap = node_gap,
@@ -164,7 +165,7 @@ function hierarchical_plate_layout(
         plate_span = plates[end].xmax - plates[1].xmin
         _place_global_nodes!(
             positions,
-            g,
+            base_g,
             global_vertices,
             plate_top,
             plate_span;
@@ -372,6 +373,239 @@ function _rounded_plate_polygon(
     return pts
 end
 
+function _hierarchical_edge_routing(
+    g::Graphs.AbstractGraph,
+    positions::Vector{Point2f},
+    layout_res,
+)
+    routing = Dict{Tuple{Int, Int}, EdgeRoutingSpec}()
+    base_g = g isa MixedGraph ? g.directed : g
+    (!Graphs.is_directed(base_g) || Graphs.ne(base_g) == 0) && return routing
+
+    vertex_plate = Dict{Int, Int}()
+    for (plate_idx, pl) in enumerate(layout_res.plates)
+        for v in pl.vertices
+            vertex_plate[v] = plate_idx
+        end
+    end
+
+    n = Graphs.nv(base_g)
+    for edge in Graphs.edges(base_g)
+        s = Graphs.src(edge)
+        d = Graphs.dst(edge)
+        s == d && continue
+
+        p1 = positions[s]
+        p2 = positions[d]
+        dx = Float64(p2[1] - p1[1])
+        dy = Float64(p2[2] - p1[2])
+        L = hypot(dx, dy)
+        L <= 1e-6 && continue
+
+        ux, uy = dx / L, dy / L
+        # `+perp` matches `:left` in `_bow_side_sign`.
+        px, py = -uy, ux
+
+        best_obs_dist = 0.55
+        best_obs_signed = 0.0
+        has_obstacle = false
+        for w in 1:n
+            (w == s || w == d) && continue
+            pw = positions[w]
+            dwx = Float64(pw[1] - p1[1])
+            dwy = Float64(pw[2] - p1[2])
+            t = (dwx * ux + dwy * uy) / L
+            (0.05 < t < 0.95) || continue
+            signed_perp = dwx * px + dwy * py
+            abs_perp = abs(signed_perp)
+            if abs_perp < best_obs_dist
+                best_obs_dist = abs_perp
+                best_obs_signed = signed_perp
+                has_obstacle = true
+            end
+        end
+
+        if has_obstacle
+            if abs(best_obs_signed) < 0.08
+                side = py >= 0 ? :left : :right
+                routing[(s, d)] = CurvedEdge(bow = 0.18, side = side)
+            else
+                side = best_obs_signed > 0 ? :right : :left
+                routing[(s, d)] = CurvedEdge(bow = 0.16, side = side)
+            end
+            continue
+        end
+
+        if Graphs.has_edge(base_g, d, s)
+            routing[(s, d)] = CurvedEdge(bow = 0.16, side = :left)
+            continue
+        end
+
+        if g isa MixedGraph && has_bidirected_edge(g, s, d)
+            routing[(s, d)] = CurvedEdge(bow = 0.12, side = s < d ? :right : :left)
+            continue
+        end
+
+        ps = get(vertex_plate, s, 0)
+        pd = get(vertex_plate, d, 0)
+        if ps != 0 && pd != 0 && ps != pd
+            routing[(s, d)] = CurvedEdge(bow = 0.12, side = py >= 0 ? :left : :right)
+        elseif ps == 0 && pd != 0 && Graphs.outdegree(base_g, s) >= 3
+            cx = mean(Float64(positions[v][1]) for v in Graphs.outneighbors(base_g, s))
+            if abs(Float64(p2[1]) - cx) > 0.25
+                want_right = Float64(p2[1]) > cx
+                side = (want_right == (px >= 0)) ? :left : :right
+                routing[(s, d)] = CurvedEdge(bow = 0.10, side = side)
+            end
+        elseif pd == 0 && ps != 0 && Graphs.indegree(base_g, d) >= 3
+            cx = mean(Float64(positions[v][1]) for v in Graphs.inneighbors(base_g, d))
+            if abs(Float64(p1[1]) - cx) > 0.25
+                want_right = Float64(p1[1]) > cx
+                side = (want_right == (px >= 0)) ? :left : :right
+                routing[(s, d)] = CurvedEdge(bow = 0.10, side = side)
+            end
+        elseif ps != 0 && ps == pd && L > 2.4 && Graphs.ne(base_g) >= 4
+            routing[(s, d)] = CurvedEdge(bow = 0.11, side = py >= 0 ? :left : :right)
+        end
+    end
+
+    return routing
+end
+
+function _hierarchical_label_aligns(
+    g::Graphs.AbstractGraph,
+    layout_res,
+    routing_specs::Dict{Tuple{Int, Int}, EdgeRoutingSpec},
+)
+    positions = layout_res.positions
+    n = Graphs.nv(g)
+    n == 0 && return Tuple{Symbol, Symbol}[]
+
+    base_g = g isa MixedGraph ? g.directed : g
+    edge_angles = [Float64[] for _ in 1:n]
+
+    edge_waypoints = if Graphs.is_directed(base_g) && !isempty(routing_specs)
+        wps, _ = _compute_edge_routing(base_g, positions; edge_routing = routing_specs, routing = :quadratic)
+        wps
+    else
+        Dict{Tuple{Int, Int}, Vector{Point2f}}()
+    end
+
+    for edge in Graphs.edges(base_g)
+        s = Graphs.src(edge)
+        d = Graphs.dst(edge)
+        s == d && continue
+        wps = get(edge_waypoints, (s, d), Point2f[])
+        if !isempty(wps)
+            p_dep = wps[1]
+            p_arr = wps[end]
+            push!(edge_angles[s], atan(Float64(p_dep[2] - positions[s][2]), Float64(p_dep[1] - positions[s][1])))
+            push!(edge_angles[d], atan(Float64(p_arr[2] - positions[d][2]), Float64(p_arr[1] - positions[d][1])))
+        else
+            push!(edge_angles[s], atan(Float64(positions[d][2] - positions[s][2]), Float64(positions[d][1] - positions[s][1])))
+            push!(edge_angles[d], atan(Float64(positions[s][2] - positions[d][2]), Float64(positions[s][1] - positions[d][1])))
+        end
+    end
+
+    if g isa MixedGraph
+        for (i, j) in _sorted_bidirected_edges(g)
+            path = compute_bidirected_path(Point2f(positions[i]), Point2f(positions[j]))
+            length(path) >= 2 || continue
+            ti = path[2] - path[1]
+            tj = path[end - 1] - path[end]
+            push!(edge_angles[i], atan(Float64(ti[2]), Float64(ti[1])))
+            push!(edge_angles[j], atan(Float64(tj[2]), Float64(tj[1])))
+        end
+    end
+
+    aligns = Vector{Tuple{Symbol, Symbol}}(undef, n)
+    for v in 1:n
+        if isempty(edge_angles[v])
+            aligns[v] = (:right, :bottom)
+        else
+            aligns[v] = _angle_to_alignment(_find_best_gap_midpoint(edge_angles[v]))
+        end
+    end
+    return aligns
+end
+
+function _tighten_hierarchical_limits!(
+    ax,
+    g::Graphs.AbstractGraph,
+    layout_res,
+    p,
+    nlabels,
+    nlabels_align,
+    nlabels_distance,
+    nlabels_fontsize,
+    extra_points::Vector{Point2f};
+    outer_labels::Bool,
+    user_padding,
+)
+    positions = layout_res.positions
+    isempty(positions) && return ax
+
+    raw_to_px = _plot_to_px(p)
+    effective_to_px = raw_to_px === _default_to_px ? nothing : raw_to_px
+    px_size = _estimate_axis_pixel_size(ax)
+
+    if outer_labels && nlabels !== nothing && !isempty(nlabels)
+        x_min, x_max, y_min, y_max = compute_label_bounds(
+            positions,
+            String.(nlabels),
+            nlabels_align,
+            nlabels_distance,
+            nlabels_fontsize;
+            to_px = effective_to_px,
+            pixel_size = px_size,
+            extra_points = extra_points,
+        )
+    else
+        xs = [Float64(pt[1]) for pt in positions]
+        ys = [Float64(pt[2]) for pt in positions]
+        x_min, x_max = extrema(xs)
+        y_min, y_max = extrema(ys)
+        for pt in extra_points
+            x_min = min(x_min, Float64(pt[1]))
+            x_max = max(x_max, Float64(pt[1]))
+            y_min = min(y_min, Float64(pt[2]))
+            y_max = max(y_max, Float64(pt[2]))
+        end
+    end
+
+    for pl in layout_res.plates
+        x_min = min(x_min, pl.xmin)
+        x_max = max(x_max, pl.xmax)
+        y_min = min(y_min, pl.ymin)
+        y_max = max(y_max, pl.ymax)
+    end
+
+    xs_nodes = [Float64(pt[1]) for pt in positions]
+    ys_nodes = [Float64(pt[2]) for pt in positions]
+    sx, sy = _pixel_to_data_scale(xs_nodes, ys_nodes; to_px = effective_to_px, pixel_size = px_size)
+    resolved_node_sizes = _plot_attr(p, :node_size, outer_labels ? OUTER_LABEL_NODE_SIZE : DEFAULT_NODE_SIZE)
+    max_node_px = resolved_node_sizes isa AbstractVector ?
+        maximum(_marker_extent_px(s) for s in resolved_node_sizes) :
+        _marker_extent_px(resolved_node_sizes)
+    r_data = min(0.45, 0.5 * max_node_px * max(abs(sx), abs(sy)))
+    for pt in positions
+        x_min = min(x_min, Float64(pt[1]) - r_data)
+        x_max = max(x_max, Float64(pt[1]) + r_data)
+        y_min = min(y_min, Float64(pt[2]) - r_data)
+        y_max = max(y_max, Float64(pt[2]) + r_data)
+    end
+
+    x_span = max(x_max - x_min, 1e-3)
+    y_span = max(y_max - y_min, 1e-3)
+    pad_frac = user_padding === nothing ? 0.04 : Float64(user_padding)
+    pad_x = max(pad_frac * x_span, x_span < 0.5 ? 0.35 : 0.12)
+    pad_y = max(pad_frac * y_span, y_span < 0.5 ? 0.35 : 0.12)
+
+    xlims!(ax, x_min - pad_x, x_max + pad_x)
+    ylims!(ax, y_min - pad_y, y_max + pad_y)
+    return ax
+end
+
 """
     dagplot_hierarchical(g, groups; labels=nothing, group_labels=nothing, kwargs...)
         -> (fig, ax, p)
@@ -467,26 +701,211 @@ function dagplot_hierarchical!(
     end
 
     plot_kwargs = Dict{Symbol, Any}(kwargs)
-    if labels !== nothing
-        plot_kwargs[:labels] = labels
+    resolved_nlabels = resolve_nlabels(
+        labels = labels,
+        nlabels = get(plot_kwargs, :nlabels, nothing),
+    )
+    delete!(plot_kwargs, :nlabels)
+    if resolved_nlabels !== nothing
+        plot_kwargs[:labels] = resolved_nlabels
     end
+
+    user_padding = get(plot_kwargs, :padding, nothing)
+    plot_kwargs[:padding] = user_padding === nothing ? 0.05 : user_padding
+
+    has_custom_routing = any(k -> haskey(plot_kwargs, k),
+        (:edge_routing, :waypoints, :straight_edges, :curve_distance))
+    auto_routing = has_custom_routing ? Dict{Tuple{Int, Int}, EdgeRoutingSpec}() :
+        _hierarchical_edge_routing(g, layout_res.positions, layout_res)
+    if !has_custom_routing && !isempty(auto_routing)
+        plot_kwargs[:edge_routing] = auto_routing
+    end
+
+    outer_labels = resolve_outer_labels(get(plot_kwargs, :label_position, nothing))
+    effective_routing = if haskey(plot_kwargs, :edge_routing) && plot_kwargs[:edge_routing] isa AbstractDict
+        _merge_edge_routing(plot_kwargs[:edge_routing], get(plot_kwargs, :straight_edges, nothing))
+    else
+        auto_routing
+    end
+
+    if outer_labels && !haskey(plot_kwargs, :nlabels_align)
+        plot_kwargs[:nlabels_align] = _hierarchical_label_aligns(g, layout_res, effective_routing)
+    end
+
     p = dagplot!(ax, g; layout = layout_res.positions, plot_kwargs...)
 
-    if !isempty(layout_res.plates)
-        cur_limits = ax.limits[]
-        cur_xlim = cur_limits[1]
-        cur_ylim = cur_limits[2]
-        plate_xmin = minimum(pl.xmin for pl in layout_res.plates) - 0.15
-        plate_xmax = maximum(pl.xmax for pl in layout_res.plates) + 0.15
-        plate_ymin = minimum(pl.ymin for pl in layout_res.plates) - 0.15
-        plate_ymax = maximum(pl.ymax for pl in layout_res.plates) + 0.15
-        new_xmin = cur_xlim === nothing ? plate_xmin : min(Float64(cur_xlim[1]), plate_xmin)
-        new_xmax = cur_xlim === nothing ? plate_xmax : max(Float64(cur_xlim[2]), plate_xmax)
-        new_ymin = cur_ylim === nothing ? plate_ymin : min(Float64(cur_ylim[1]), plate_ymin)
-        new_ymax = cur_ylim === nothing ? plate_ymax : max(Float64(cur_ylim[2]), plate_ymax)
-        xlims!(ax, new_xmin, new_xmax)
-        ylims!(ax, new_ymin, new_ymax)
+    extra_pts = Point2f[]
+    base_g = g isa MixedGraph ? g.directed : g
+    if Graphs.is_directed(base_g) && !isempty(effective_routing)
+        wps, _ = _compute_edge_routing(base_g, layout_res.positions; edge_routing = effective_routing, routing = :quadratic)
+        for pts in values(wps)
+            append!(extra_pts, pts)
+        end
+    end
+    if g isa MixedGraph && num_bidirected_edges(g) > 0
+        bi_curv = Float64(get(plot_kwargs, :bidirected_curvature, 0.3))
+        for path in compute_all_bidirected_paths(g, layout_res.positions; curvature = bi_curv)
+            append!(extra_pts, path)
+        end
     end
 
+    resolved_align = _plot_attr(p, :nlabels_align, get(plot_kwargs, :nlabels_align, DEFAULT_LABEL_ALIGN))
+    resolved_distance = _plot_attr(p, :nlabels_distance, outer_labels ? OUTER_LABEL_DISTANCE : DEFAULT_LABEL_DISTANCE)
+    resolved_fontsize = _plot_attr(p, :nlabels_fontsize, DEFAULT_LABEL_FONTSIZE)
+    _tighten_hierarchical_limits!(
+        ax,
+        g,
+        layout_res,
+        p,
+        resolved_nlabels,
+        resolved_align,
+        resolved_distance,
+        resolved_fontsize,
+        extra_pts;
+        outer_labels = outer_labels,
+        user_padding = user_padding,
+    )
+
     return p
+end
+
+_is_selection_node(node::DAGNodeSemantics, query::DAGQuery) =
+    (node.id in query.conditioning) ||
+    get(node.metadata, :selection, false) === true ||
+    get(node.metadata, :selected, false) === true ||
+    get(node.metadata, :selection_node, false) === true ||
+    get(node.metadata, :node_role, nothing) === :selection ||
+    get(node.metadata, :role, nothing) === :selection
+
+function _resolve_state_plate_groups(groups, id_to_idx::Dict{NodeID, Int})
+    groups isa AbstractDict || return groups
+    mapped = Dict{Int, Any}()
+    for (key, val) in groups
+        if key isa Integer
+            mapped[Int(key)] = val
+        elseif key isa NodeID
+            haskey(id_to_idx, key) || throw(ArgumentError("Unknown NodeID $(repr(key.value)) in groups"))
+            mapped[id_to_idx[key]] = val
+        elseif key isa Symbol || key isa AbstractString
+            nid = NodeID(string(key))
+            haskey(id_to_idx, nid) || throw(ArgumentError("Unknown node $(repr(key)) in groups"))
+            mapped[id_to_idx[nid]] = val
+        else
+            throw(ArgumentError(
+                "group Dict keys for DAGState must be vertex Int, NodeID, Symbol, or String; got $(typeof(key))",
+            ))
+        end
+    end
+    return mapped
+end
+
+function _state_hierarchical_inputs(state::DAGState, groups, kwargs)
+    (; graph, id_to_idx) = derive_graph(state)
+    ids = state.semantics.order
+    query = state.query
+    intervened = Set(query.intervention_preview)
+    if !isempty(intervened)
+        graph = do_surgery(graph, [id_to_idx[id] for id in intervened])
+    end
+    bidirected = [
+        (id_to_idx[edge.src], id_to_idx[edge.dst]) for edge in state.semantics.edges
+        if edge.edge_type === Bidirected && edge.src ∉ intervened && edge.dst ∉ intervened
+    ]
+    plot_graph = isempty(bidirected) ? graph : MixedGraph(graph, bidirected)
+    mapped_groups = _resolve_state_plate_groups(groups, id_to_idx)
+
+    nodes = [state.semantics.nodes[id] for id in ids]
+    base_types = NodeType[_state_node_type(node, query) for node in nodes]
+    styling = apply_node_type_styling(base_types)
+
+    colors = Any[styling.colors...]
+    markers = Any[styling.markers...]
+    strokecolors = Any[styling.strokecolors...]
+    strokewidths = Float64[styling.strokewidths...]
+    label_colors = Any[styling.label_colors...]
+
+    for (i, node) in enumerate(nodes)
+        representation = get(node.metadata, :value_representation, nothing)
+        if representation isa Symbol
+            markers[i] = marker_for_value_representation(representation)
+        end
+        if _is_selection_node(node, query)
+            if !(representation isa Symbol)
+                markers[i] = :rect
+            end
+            strokewidths[i] = max(strokewidths[i], 2.2)
+            if base_types[i] === Observed
+                colors[i] = "#fef3c7"
+                strokecolors[i] = "#1e293b"
+                label_colors[i] = COLOR_ROLE_LABEL
+            end
+        end
+    end
+
+    role_styling = resolve_color_by(; color_by = get(kwargs, :color_by, nothing)) === nothing
+    kw = Dict{Symbol, Any}(pairs(kwargs))
+    if !haskey(kw, :labels) && !haskey(kw, :nlabels)
+        kw[:labels] = [node.label for node in nodes]
+    end
+    if role_styling
+        get!(kw, :node_color, colors)
+        get!(kw, :node_strokecolor, strokecolors)
+        get!(kw, :node_strokewidth, strokewidths)
+        if get(kw, :label_position, DEFAULT_LABEL_POSITION) === :inner
+            get!(kw, :nlabels_color, label_colors)
+        end
+    end
+    get!(kw, :node_marker, markers)
+    if !haskey(kw, :exposure)
+        exp_idx = _plot_query_endpoint(query.exposure, id_to_idx)
+        exp_idx !== nothing && (kw[:exposure] = exp_idx)
+    end
+    if !haskey(kw, :outcome)
+        out_idx = _plot_query_endpoint(query.outcome, id_to_idx)
+        out_idx !== nothing && (kw[:outcome] = out_idx)
+    end
+    if !haskey(kw, :adjustment)
+        kw[:adjustment] = Set(id_to_idx[id] for id in query.conditioning)
+    end
+
+    return plot_graph, mapped_groups, kw
+end
+
+"""
+    dagplot_hierarchical(state::DAGState, groups; figure_size=(680, 460), kwargs...)
+        -> (fig, ax, p)
+
+Plot a [`DAGState`](@ref) (for example from `@dag` or `from_dagitty`) using
+[`hierarchical_plate_layout`](@ref). Extracts the directed graph, bidirected
+edges, node labels, role/type styling (including latent and selection nodes), and
+query roles while laying out nested plates rather than `state.layout`.
+
+`groups` may be a vertex-aligned `AbstractVector` or an `AbstractDict` keyed by
+vertex index, `NodeID`, `Symbol`, or node ID `String`.
+"""
+function dagplot_hierarchical(
+    state::DAGState,
+    groups;
+    figure_size::Tuple{Int, Int} = (680, 460),
+    kwargs...,
+)
+    fig = Figure(size = figure_size)
+    ax = Axis(fig[1, 1])
+    p = dagplot_hierarchical!(ax, state, groups; kwargs...)
+    return fig, ax, p
+end
+
+"""
+    dagplot_hierarchical!(ax, state::DAGState, groups; kwargs...)
+
+Plot a [`DAGState`](@ref) as a hierarchical plate diagram into an existing `Axis`.
+"""
+function dagplot_hierarchical!(
+    ax,
+    state::DAGState,
+    groups;
+    kwargs...,
+)
+    plot_graph, mapped_groups, kw = _state_hierarchical_inputs(state, groups, kwargs)
+    return dagplot_hierarchical!(ax, plot_graph, mapped_groups; kw...)
 end

@@ -348,8 +348,14 @@ fig
 ```
 
 Use [`hierarchical_plate_layout`](@ref) to inspect positions and group bounds
-directly. For an explicit `HierarchicalUnrolling`, load CausalDynamics to
-enable `dagplot_hierarchical(unrolling; by = :unit)`. Choose `by = :cluster`
-to include the shared cluster node and its units in one plate per cluster.
-The layout accepts one membership per vertex. Use a small unrolling to inspect
-cross-unit edges before extending the model to the full cohort.
+directly. [`dagplot_hierarchical`](@ref) and [`dagplot_hierarchical!`](@ref)
+also accept an authored [`DAGState`](@ref) directly (`dagplot_hierarchical(state,
+groups; ...)`), with `groups` as a vertex-aligned vector or dictionary keyed by
+vertex index, `NodeID`, `Symbol`, or node ID `String`, preserving `Latent` and
+selection/conditioned styling as well as `MixedGraph` bidirected edges inside
+plates with automatic curved edge routing, gap-aware outer label alignment, and
+tightened plate bounds. For an explicit `HierarchicalUnrolling`, load
+CausalDynamics to enable `dagplot_hierarchical(unrolling; by = :unit)`. Choose
+`by = :cluster` to include the shared cluster node and its units in one plate
+per cluster. The layout accepts one membership per vertex. Use a small unrolling
+to inspect cross-unit edges before extending the model to the full cohort.

@@ -9,8 +9,8 @@ module DAGMakieCausalInferenceExt
 
 using DAGMakie
 using CausalInference
-using Graphs: AbstractGraph, SimpleGraph, nv, ne, has_edge, has_path, add_edge!,
-    add_vertex!, outneighbors, rem_edge!, inneighbors, all_simple_paths
+using Graphs: AbstractGraph, SimpleGraph, nv, ne, edges, src, dst, has_edge, has_path,
+    add_edge!, add_vertex!, outneighbors, rem_edge!, inneighbors, all_simple_paths
 
 """Return d-separation status via CausalInference.dsep."""
 function dsep_status(g::AbstractGraph, x::Int, y::Int, z::Set{Int})
@@ -30,7 +30,11 @@ function ancestor_sets(g::AbstractGraph, treatment::Int, outcome::Int)
     return (Set{Int}(ax), Set{Int}(ay))
 end
 
-function evaluate_state_query(state, exposure, outcome, latent_ids)
+function evaluate_state_query(
+    state, exposure, outcome, latent_ids;
+    max_path_nodes::Int = 40,
+    max_path_edges::Int = max(160, 4 * max_path_nodes),
+)
     (; graph, id_to_idx) = DAGMakie.derive_graph(state)
     ids = state.semantics.order
     x, y = id_to_idx[exposure], id_to_idx[outcome]
@@ -62,9 +66,15 @@ function evaluate_state_query(state, exposure, outcome, latent_ids)
     observed = setdiff(Set(1:length(ids)), Set([x, y]), latent)
     estimand = state.query.estimand
     if estimand === :direct
-        return _evaluate_direct_query(graph, ids, x, y, conditioning, latent, observed; surgery_note)
+        return _evaluate_direct_query(
+            graph, ids, x, y, conditioning, latent, observed;
+            surgery_note, max_path_nodes, max_path_edges,
+        )
     elseif estimand === :indirect
-        return _evaluate_indirect_query(graph, ids, x, y, conditioning, latent, observed; surgery_note)
+        return _evaluate_indirect_query(
+            graph, ids, x, y, conditioning, latent, observed;
+            surgery_note, max_path_nodes, max_path_edges,
+        )
     end
     backdoor_graph = copy(graph)
     for child in outneighbors(graph, x)
@@ -73,7 +83,10 @@ function evaluate_state_query(state, exposure, outcome, latent_ids)
     diagnostics = String[]
     surgery_note !== nothing && push!(diagnostics, surgery_note)
     d_separated = CausalInference.dsep(graph, x, y, conditioning)
-    paths = query_paths(graph, ids, x, y, conditioning, latent, diagnostics)
+    paths = query_paths(
+        graph, ids, x, y, conditioning, latent, diagnostics;
+        max_path_nodes, max_path_edges,
+    )
     if !isempty(conditioning) && !CausalInference.test_covariate_adjustment(graph, x, y, conditioning)
         desc_x = setdiff(CausalInference.descendants(graph, Set([x])), Set([x]))
         anc_y = setdiff(CausalInference.ancestors(graph, Set([y])), Set([y]))
@@ -162,11 +175,16 @@ end
 function _evaluate_direct_query(
     graph, ids, x::Int, y::Int, conditioning::Set{Int}, latent::Set{Int}, observed::Set{Int};
     surgery_note::Union{Nothing, String} = nothing,
+    max_path_nodes::Int = 40,
+    max_path_edges::Int = max(160, 4 * max_path_nodes),
 )
     diagnostics = String[]
     surgery_note !== nothing && push!(diagnostics, surgery_note)
     d_separated = CausalInference.dsep(graph, x, y, conditioning)
-    paths = query_paths(graph, ids, x, y, conditioning, latent, diagnostics; mode = :direct)
+    paths = query_paths(
+        graph, ids, x, y, conditioning, latent, diagnostics;
+        mode = :direct, max_path_nodes, max_path_edges,
+    )
     if !has_edge(graph, x, y)
         return DAGMakie._query_result(;
             status = :identified,
@@ -227,11 +245,16 @@ end
 function _evaluate_indirect_query(
     graph, ids, x::Int, y::Int, conditioning::Set{Int}, latent::Set{Int}, observed::Set{Int};
     surgery_note::Union{Nothing, String} = nothing,
+    max_path_nodes::Int = 40,
+    max_path_edges::Int = max(160, 4 * max_path_nodes),
 )
     diagnostics = String[]
     surgery_note !== nothing && push!(diagnostics, surgery_note)
     d_separated = CausalInference.dsep(graph, x, y, conditioning)
-    paths = query_paths(graph, ids, x, y, conditioning, latent, diagnostics; mode = :indirect)
+    paths = query_paths(
+        graph, ids, x, y, conditioning, latent, diagnostics;
+        mode = :indirect, max_path_nodes, max_path_edges,
+    )
 
     desc_x = setdiff(CausalInference.descendants(graph, Set([x])), Set([x]))
     anc_y = setdiff(CausalInference.ancestors(graph, Set([y])), Set([y]))
@@ -308,12 +331,57 @@ function _evaluate_indirect_query(
     )
 end
 
-function query_paths(graph, ids, x, y, conditioning, latent, diagnostics; mode::Symbol = :total)
+function _bfs_excluding(g::SimpleGraph, start::Int, excluded::Int)
+    visited = falses(nv(g))
+    start == excluded && return visited
+    visited[start] = true
+    queue = Int[start]
+    head = 1
+    while head <= length(queue)
+        u = queue[head]
+        head += 1
+        for v in outneighbors(g, u)
+            (v == excluded || visited[v]) && continue
+            visited[v] = true
+            push!(queue, v)
+        end
+    end
+    return visited
+end
+
+function _prune_path_skeleton(skeleton::SimpleGraph, x::Int, y::Int)
+    keep = _bfs_excluding(skeleton, x, y) .& _bfs_excluding(skeleton, y, x)
+    keep[x] = true
+    keep[y] = true
+    pruned = SimpleGraph(nv(skeleton))
+    for e in edges(skeleton)
+        u, v = src(e), dst(e)
+        (keep[u] && keep[v]) && add_edge!(pruned, u, v)
+    end
+    queue = Int[v for v in 1:nv(pruned) if v != x && v != y && length(outneighbors(pruned, v)) == 1]
+    while !isempty(queue)
+        v = pop!(queue)
+        for u in copy(outneighbors(pruned, v))
+            rem_edge!(pruned, v, u)
+            if u != x && u != y && length(outneighbors(pruned, u)) == 1
+                push!(queue, u)
+            end
+        end
+    end
+    return pruned
+end
+
+function query_paths(
+    graph, ids, x, y, conditioning, latent, diagnostics;
+    mode::Symbol = :total,
+    max_path_nodes::Int = 40,
+    max_path_edges::Int = max(160, 4 * max_path_nodes),
+)
     open_paths, blocked_paths = Vector{NodeID}[], Vector{NodeID}[]
     open_edges, causal_edges, biasing_edges, blocked_edges =
         DAGMakie.DAGPathEdge[], DAGMakie.DAGPathEdge[], DAGMakie.DAGPathEdge[], DAGMakie.DAGPathEdge[]
     paths = (; open_paths, blocked_paths, open_edges, causal_edges, biasing_edges, blocked_edges)
-    if nv(graph) > 24 || ne(graph) > 32
+    if nv(graph) > max_path_nodes || ne(graph) > max_path_edges
         push!(diagnostics, "Path display omitted for this graph size. The d-separation result still applies.")
         return paths
     end
@@ -323,11 +391,30 @@ function query_paths(graph, ids, x, y, conditioning, latent, diagnostics; mode::
     open_latent_backdoor = false
     skeleton = SimpleGraph(graph)
     has_path(skeleton, x, y) || return paths
-    for (index, path) in enumerate(all_simple_paths(skeleton, x, y))
-        if index > 128
-            push!(diagnostics, "Path display shows the first 128 paths.")
+    pruned_skeleton = _prune_path_skeleton(skeleton, x, y)
+    candidate_paths = Vector{Int}[]
+    seen_paths = Set{Vector{Int}}()
+    if has_path(graph, x, y)
+        for path in all_simple_paths(graph, x, y)
+            if !(path in seen_paths)
+                push!(seen_paths, path)
+                push!(candidate_paths, path)
+                length(candidate_paths) >= 32 && break
+            end
+        end
+    end
+    truncated = false
+    for path in all_simple_paths(pruned_skeleton, x, y)
+        path in seen_paths && continue
+        if length(candidate_paths) >= 128
+            truncated = true
             break
         end
+        push!(seen_paths, path)
+        push!(candidate_paths, path)
+    end
+    truncated && push!(diagnostics, "Path display shows the first 128 paths.")
+    for path in candidate_paths
         colliders = [
             path[i] for i in 2:length(path)-1
             if has_edge(graph, path[i-1], path[i]) && has_edge(graph, path[i+1], path[i])

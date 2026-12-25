@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- `dagplot_hierarchical(::DAGState, groups; ...)` and `dagplot_hierarchical!` dispatch supporting `Latent` nodes, selection/conditioned nodes, and `MixedGraph` bidirected edges inside plates.
+
+### Changed
+
+- Tighter bounding-box limits, automatic curved edge routing, and gap-aware outer label alignment in `dagplot_hierarchical`.
+- Raised `query_paths` defaults (`max_path_nodes = 40`, `max_path_edges = 160`) with ``O(V+E)`` skeleton pruning and directed-path prioritisation in `DAGMakieCausalInferenceExt`.
+
 ## [0.5.1] - 2026-12-16
 
 ### Added
