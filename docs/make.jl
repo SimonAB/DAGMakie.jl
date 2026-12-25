@@ -33,6 +33,7 @@ makedocs(
             "Node types & styling" => "guide/styling.md",
             "Visual grammar" => "guide/visual_grammar.md",
             "Skeletons & time" => "guide/skeletons_and_time.md",
+            "Complex & large DAGs" => "guide/complex-dags.md",
             "Observation and recording" => "guide/observation_process.md",
             "Continuous-time graphs" => "guide/continuous-time-graphs.md",
             "Bidirected edges" => "guide/bidirected.md",
