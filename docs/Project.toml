@@ -10,11 +10,12 @@ NetworkLayout = "46757867-2c16-5918-afeb-47bfcb05e46a"
 
 [compat]
 CairoMakie = "0.13, 0.14, 0.15"
-CausalDynamics = "0.9, 0.10"
+CausalDynamics = "0.9, 0.10, 0.11"
 Documenter = "1"
 Graphs = "1"
 GraphMakie = "=0.6.6"
 Makie = "=0.24.8"
 
 [sources]
+CausalDynamics = {rev = "main", url = "https://github.com/SimonAB/CausalDynamics.jl.git"}
 DAGMakie = {path = ".."}
