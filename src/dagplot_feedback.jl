@@ -294,22 +294,26 @@ function _side_label_margin_data(
     px_width <= 1 && return 0.35
     xs = [Float64(pos[1]) for pos in positions]
     edge_x = side === :left ? minimum(xs) : maximum(xs)
+    data_per_px = x_span / px_width
     max_px = 0.0
     for (i, label) in enumerate(labels)
-        abs(xs[i] - edge_x) > 1e-6 && continue
         ext = estimate_label_extent(
             label,
             _label_align_for_index(aligns, i),
             fontsize,
             distance,
         )
+        # Account for both extreme-column nodes and inward nodes whose long outer
+        # label extends past the extreme column.
         if side === :left
-            max_px = max(max_px, abs(ext.dx_min))
+            overhang_px = max(0.0, abs(ext.dx_min) - max(0.0, xs[i] - edge_x) / max(data_per_px, 1e-6))
+            max_px = max(max_px, overhang_px)
         else
-            max_px = max(max_px, abs(ext.dx_max))
+            overhang_px = max(0.0, abs(ext.dx_max) - max(0.0, edge_x - xs[i]) / max(data_per_px, 1e-6))
+            max_px = max(max_px, overhang_px)
         end
     end
-    max_px *= 1.38
+    max_px *= 1.55
     denom = max(px_width - 2 * max_px, 0.2 * px_width)
     return max_px * (x_span / denom)
 end
@@ -392,7 +396,7 @@ function _refine_outer_label_limits!(
         positions, nlabels, nlabels_align, nlabels_distance, nlabels_fontsize,
         x_span, px_w; side = :right,
     )
-    extra = max(left, right, 0.22)
+    extra = max(left, right, 0.30)
     xlims!(ax, xlim[1] - extra, xlim[2] + extra)
     ylims!(ax, ylim...)
     return ax

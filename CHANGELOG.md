@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-30
+
+### Improved
+
+- Accept `Symbol`, `AbstractString`, `NodeID`, or `Int` vertex references (and collections for `adjustment`) for `exposure`, `outcome`, and `adjustment` in `dagplot(::DAGState; ...)` and `dagplot!(ax, ::DAGState; ...)`.
+- Widen outer-label horizontal margin estimation (`_side_label_margin_data` and `_refine_outer_label_limits!`) to account for long outer labels on both extreme and inward columns, reducing horizontal clipping without manual `limits!`.
+
 ## [0.5.4] - 2026-12-25
 
 ### Fixed
