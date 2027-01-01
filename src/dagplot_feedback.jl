@@ -96,6 +96,7 @@ function _plot_directed_overlay!(
     arrow_sizes,
     arrow_shifts,
     arrow_markers = nothing,
+    cut_mark = nothing,
     waypoints,
     to_px,
 )
@@ -122,16 +123,38 @@ function _plot_directed_overlay!(
         )
     end
 
-    if !isempty(geometry.arrow_positions)
-        scatter!(ax, geometry.arrow_positions;
-            marker = resolved_arrow_markers,
-            markersize = geometry.arrow_sizes,
-            color = edge_colours,
-            rotation = geometry.arrow_rotations,
+    # Keep edge indices aligned with per-edge colours and terminal markers.
+    visible = Int[]
+    cuts = Point2f[]
+    for (i, path) in enumerate(geometry.paths)
+        span = polyline_length_px(path, to_px)
+        span <= 1e-6 && continue
+        if cut_mark !== nothing
+            # Removed edges are straight. Centre the cross on the trimmed shaft
+            # and omit the head if it would obscure the cross on a short edge.
+            mid = Point2f((first(path) + last(path)) / 2)
+            push!(cuts, mid)
+            separation = norm(to_px(geometry.arrow_positions[i]) - to_px(mid))
+            separation < (cut_mark.size + geometry.arrow_sizes[i]) / 2 && continue
+        end
+        push!(visible, i)
+    end
+    if !isempty(visible)
+        markers = resolved_arrow_markers isa AbstractVector ?
+            resolved_arrow_markers[visible] : resolved_arrow_markers
+        scatter!(ax, geometry.arrow_positions[visible];
+            marker = markers,
+            markersize = geometry.arrow_sizes[visible],
+            color = edge_colours[visible],
+            rotation = geometry.arrow_rotations[visible],
             markerspace = :pixel,
         )
     end
 
+    if !isempty(cuts)
+        scatter!(ax, cuts; marker = :xcross, markersize = cut_mark.size,
+            color = cut_mark.color, markerspace = :pixel)
+    end
     return geometry.boundary_points
 end
 

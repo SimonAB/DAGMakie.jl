@@ -233,11 +233,13 @@
             g, 2;
             labels = ["Prior infection", "Treatment", "Worm burden"],
             layout = pos,
+            figure_size = (600, 400),
             size = (880, 270),
             do_node_labels = true,
             show_removed_edges = true,
             show_cut_mark = true,
-            node_size = 34,
+            node_size = 16,
+            padding = 0.1,
             nlabels_fontsize = 18.0,
             label_position = :outer,
         )
@@ -246,11 +248,29 @@
 
         ax2 = Makie.content(fig.layout[1, 2])
         line_plots = filter(pl -> pl isa Makie.Lines, ax2.scene.plots)
-        @test !isempty(line_plots)
-        for lp in line_plots
-            pts = lp[1][]
-            @test all(pt -> -0.95f0 - 1f-3 <= pt[2] <= 0.95f0 + 1f-3, pts)
-        end
+        pts = only(line_plots)[1][]
+        @test first(pts)[1] == last(pts)[1] == 0
+        @test pos[2][2] < last(pts)[2] < first(pts)[2] < pos[1][2]
+        cross = last(ax2.scene.plots)
+        @test cross isa Makie.Scatter
+        @test cross[:marker][] == :xcross
+        @test only(cross[1][]) ≈ (first(pts) + last(pts)) / 2
+
+        # Unequal axis scales must not change the requested pixel clearances.
+        project_px(pt) = Point2f(4pt[1], 100pt[2])
+        shaft = DAGMakie.trim_polyline_to_pixel_circles(
+            pos[1:2], pos[1], 17, pos[2], 27, project_px)
+        @test project_px(first(shaft))[2] ≈ 78
+        @test project_px(last(shaft))[2] ≈ -68
+
+        # No dangling arrowhead or cross when both marker radii fill the gap.
+        tiny = Axis(Figure()[1, 1])
+        DAGMakie._plot_directed_overlay!(tiny, [(1, 2)], pos;
+            node_sizes = 34, node_markers = :circle, edge_colours = [:grey],
+            edge_widths = [1], edge_linestyles = [:dash], arrow_sizes = [10],
+            arrow_shifts = [:end], waypoints = [Point2f[]], to_px = identity,
+            cut_mark = (size = 12, color = :red))
+        @test !any(pl -> pl isa Makie.Scatter, tiny.scene.plots)
 
         fig_nocut, ax_nocut, _ = dagplot_do(
             g, 2;
@@ -266,7 +286,10 @@
             show_removed_edges = true,
             show_cut_mark = true,
         )
-        @test length(ax_cut.scene.plots) == length(ax_nocut.scene.plots) + 1
+        has_cross(ax) = any(pl -> pl isa Makie.Scatter && pl[:marker][] == :xcross,
+                            ax.scene.plots)
+        @test has_cross(ax_cut)
+        @test !has_cross(ax_nocut)
     end
 
     @testset "CausalQuery" begin

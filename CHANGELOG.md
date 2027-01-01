@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.6] - 2027-01-01
+
+- Trim removed and feedback edges in pixel coordinates so vertical edges stay within their endpoints. Omit arrowheads on collapsed paths (#7).
+- Mark removed inputs with a cross by default. Use `show_cut_mark`, `cut_mark_color` and `cut_mark_size` to control it. Intervention figures and comparisons accept `size` as an override for `figure_size`.
+
 ## [0.5.5] - 2026-12-30
 
 ### Improved

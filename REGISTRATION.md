@@ -1,6 +1,6 @@
 ## Registration status
 
-Version **0.5.0** is prepared for General registration. See the
+Version **0.5.6** is prepared for General registration. See the
 [release notes](CHANGELOG.md) for the changes and supported versions.
 
 Source version **0.2.0** is prepared on `main` for General registration. See

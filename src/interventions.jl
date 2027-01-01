@@ -203,6 +203,10 @@ Plot a DAG with intervention applied, showing removed edges.
 - `intervention`: Intervention specification
 - `show_removed_edges`: If true, overlay severed parent edges as dashed grey
   (deprecated alias: `show_original`)
+- `show_cut_mark = true` places a cross on each visible removed shaft.
+  Set `cut_mark_color` and `cut_mark_size` (pixels) to style it. The cross takes
+  precedence when there is too little space for both it and the arrowhead.
+- `size` overrides `figure_size` when both are supplied.
 - `kwargs...`: Additional arguments for dagplot
 
 # Examples
@@ -379,6 +383,10 @@ function dagplot_intervention!(
         overlay_arrow_sizes = _overlay_values(nothing, removed_edges, edge_lookup, base_arrow_sizes)
         overlay_arrow_shifts = _overlay_values(nothing, removed_edges, edge_lookup, base_arrow_shifts)
 
+        cut_mark = show_cut_mark ? (
+            color = cut_mark_color,
+            size = something(cut_mark_size, max(12.0, 0.95 * maximum(overlay_arrow_sizes))),
+        ) : nothing
         overlay_pos = Point2f.(p[:node_pos][])
         overlay_to_px = _plot_to_px(p)
         _plot_directed_overlay!(
@@ -394,24 +402,8 @@ function dagplot_intervention!(
             arrow_shifts = overlay_arrow_shifts,
             waypoints = [Point2f[] for _ in removed_edges],
             to_px = overlay_to_px,
+            cut_mark = cut_mark,
         )
-
-        if show_cut_mark
-            cut_points = Point2f[
-                0.5f0 * (overlay_pos[s] + overlay_pos[d])
-                for (s, d) in removed_edges
-            ]
-            resolved_cut_size = something(
-                cut_mark_size,
-                max(12.0, 0.95 * Float64(_attribute_value(overlay_arrow_sizes, 1))),
-            )
-            scatter!(ax, cut_points;
-                marker = :xcross,
-                markersize = resolved_cut_size,
-                color = cut_mark_color,
-                markerspace = :pixel,
-            )
-        end
     end
     
     # Set title
@@ -451,12 +443,17 @@ Create a side-by-side comparison of original and post-intervention DAGs.
 Both panels share node positions and axis limits, so corresponding nodes remain
 aligned at the same scale. Prefer `labels=` (alias `nlabels=`). Shared layout and
 remaining kwargs are passed to [`dagplot!`](@ref) / [`dagplot_intervention!`](@ref).
+`size` overrides `figure_size`. See [`dagplot_intervention`](@ref) for
+`show_cut_mark`, `cut_mark_color` and `cut_mark_size` in the intervention panel.
 """
 function dagplot_comparison(
     g::AbstractGraph,
     intervention::Intervention;
     labels = nothing,
     nlabels = nothing,
+    show_cut_mark::Bool = true,
+    cut_mark_color = colorant"#c04b36",
+    cut_mark_size = nothing,
     figure_size::Tuple{Int, Int} = (1000, 400),
     size = nothing,
     kwargs...
@@ -489,7 +486,8 @@ function dagplot_comparison(
 
     # Post-intervention DAG
     ax2 = Axis(fig[1, 2], title = intervention.label)
-    dagplot_intervention!(ax2, g, intervention; intervention_kwargs...)
+    dagplot_intervention!(ax2, g, intervention;
+        show_cut_mark, cut_mark_color, cut_mark_size, intervention_kwargs...)
     Makie.linkaxes!(ax1, ax2)
 
     return fig
