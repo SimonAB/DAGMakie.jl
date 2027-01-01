@@ -231,16 +231,14 @@
 
         fig = dagplot_do_comparison(
             g, 2;
-            labels = ["Prior infection", "Treatment", "Worm burden"],
+            labels = ["Z", "X", "Y"],
             layout = pos,
             figure_size = (600, 400),
             size = (880, 270),
             do_node_labels = true,
             show_removed_edges = true,
             show_cut_mark = true,
-            node_size = 16,
-            padding = 0.1,
-            nlabels_fontsize = 18.0,
+            padding = 0.55,
             label_position = :outer,
         )
         @test fig isa Makie.Figure
@@ -253,7 +251,7 @@
         @test pos[2][2] < last(pts)[2] < first(pts)[2] < pos[1][2]
         cross = last(ax2.scene.plots)
         @test cross isa Makie.Scatter
-        @test cross[:marker][] == :xcross
+        @test cross[:marker][] in (:xcross, Makie.to_spritemarker(:xcross))
         @test only(cross[1][]) ≈ (first(pts) + last(pts)) / 2
 
         # Unequal axis scales must not change the requested pixel clearances.
@@ -286,7 +284,7 @@
             show_removed_edges = true,
             show_cut_mark = true,
         )
-        has_cross(ax) = any(pl -> pl isa Makie.Scatter && pl[:marker][] == :xcross,
+        has_cross(ax) = any(pl -> pl isa Makie.Scatter && pl[:marker][] in (:xcross, Makie.to_spritemarker(:xcross)),
                             ax.scene.plots)
         @test has_cross(ax_cut)
         @test !has_cross(ax_nocut)
