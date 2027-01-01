@@ -222,6 +222,53 @@
         @test p2[:nlabels_align][] == aligns_mutilated
     end
 
+    @testset "vertical removed edge stays bounded and supports cut mark and size alias" begin
+        g = SimpleDiGraph(3)
+        add_edge!(g, 1, 2)  # vertical removed edge
+        add_edge!(g, 1, 3)
+        add_edge!(g, 2, 3)
+        pos = Point2f[(0.0, 0.95), (0.0, -0.95), (2.4, 0.0)]
+
+        fig = dagplot_do_comparison(
+            g, 2;
+            labels = ["Prior infection", "Treatment", "Worm burden"],
+            layout = pos,
+            size = (880, 270),
+            do_node_labels = true,
+            show_removed_edges = true,
+            show_cut_mark = true,
+            node_size = 34,
+            nlabels_fontsize = 18.0,
+            label_position = :outer,
+        )
+        @test fig isa Makie.Figure
+        @test Tuple(fig.scene.viewport[].widths) == (880, 270)
+
+        ax2 = Makie.content(fig.layout[1, 2])
+        line_plots = filter(pl -> pl isa Makie.Lines, ax2.scene.plots)
+        @test !isempty(line_plots)
+        for lp in line_plots
+            pts = lp[1][]
+            @test all(pt -> -0.95f0 - 1f-3 <= pt[2] <= 0.95f0 + 1f-3, pts)
+        end
+
+        fig_nocut, ax_nocut, _ = dagplot_do(
+            g, 2;
+            labels = ["Z", "X", "Y"],
+            layout = pos,
+            show_removed_edges = true,
+            show_cut_mark = false,
+        )
+        fig_cut, ax_cut, _ = dagplot_do(
+            g, 2;
+            labels = ["Z", "X", "Y"],
+            layout = pos,
+            show_removed_edges = true,
+            show_cut_mark = true,
+        )
+        @test length(ax_cut.scene.plots) == length(ax_nocut.scene.plots) + 1
+    end
+
     @testset "CausalQuery" begin
         query = CausalQuery(2, 3)
         @test query.treatment == 2

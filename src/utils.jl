@@ -352,11 +352,13 @@ function _polyline_circle_point(
         hit !== nothing && return hit
     end
     endpoint = from_start ? path[1] : path[end]
-    neighbour = from_start ? path[2] : path[end - 1]
-    direction = neighbour - endpoint
-    norm(direction) <= 1e-9 && return endpoint
-    # Path never reaches the circle: place a point on the ray toward the path.
-    return Point2f(centre + Float32(radius) * (direction / norm(direction)))
+    opposite = from_start ? path[end] : path[1]
+    direction = opposite - endpoint
+    chord = norm(direction)
+    chord <= 1e-9 && return endpoint
+    # Never extrapolate past the opposite endpoint when the trim radius exceeds the path.
+    clamped_r = min(Float64(radius), chord)
+    return Point2f(centre + Float32(clamped_r) * (direction / chord))
 end
 
 function _segment_circle_hit(p1::Point2f, p2::Point2f, centre::Point2f, radius::Real)
@@ -416,6 +418,14 @@ function trim_polyline_to_pixel_circles(
 
     start_point = _hit_data_point(c0_px, r0; from_start = true)
     end_point = _hit_data_point(c1_px, r1; from_start = false)
+
+    # If the start and end trim circles meet or overlap on a short edge, keep a
+    # degenerate midpoint stub inside the edge rather than inverting the arrow.
+    chord_px = norm(c1_px - c0_px)
+    if chord_px <= 1e-6 || (r0 + r1 >= chord_px && length(ordered) == 2)
+        mid = Point2f(0.5f0 * (ordered[1] + ordered[end]))
+        return Point2f[mid, mid]
+    end
 
     trimmed = Point2f[start_point]
     for (pt, pt_px) in zip(ordered, px_pts)

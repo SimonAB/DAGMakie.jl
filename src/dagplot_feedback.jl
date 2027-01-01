@@ -50,14 +50,13 @@ function compute_feedback_geometry(
             arrow_size_value,
         )
 
-        r_start = pixel_length_to_data(start_distance, to_px)
-        r_end = pixel_length_to_data(end_distance, to_px)
-        trimmed_path = trim_polyline_to_circles(
+        trimmed_path = trim_polyline_to_pixel_circles(
             raw_path,
             Point2f(positions[source]),
-            r_start,
+            start_distance,
             Point2f(positions[destination]),
-            r_end,
+            end_distance,
+            to_px,
         )
         if length(trimmed_path) < 2
             trimmed_path = raw_path
