@@ -222,6 +222,74 @@
         @test p2[:nlabels_align][] == aligns_mutilated
     end
 
+    @testset "vertical removed edge stays bounded and supports cut mark and size alias" begin
+        g = SimpleDiGraph(3)
+        add_edge!(g, 1, 2)  # vertical removed edge
+        add_edge!(g, 1, 3)
+        add_edge!(g, 2, 3)
+        pos = Point2f[(0.0, 0.95), (0.0, -0.95), (2.4, 0.0)]
+
+        fig = dagplot_do_comparison(
+            g, 2;
+            labels = ["Z", "X", "Y"],
+            layout = pos,
+            figure_size = (600, 400),
+            size = (880, 270),
+            do_node_labels = true,
+            show_removed_edges = true,
+            show_cut_mark = true,
+            padding = 0.55,
+            label_position = :outer,
+        )
+        @test fig isa Makie.Figure
+        @test Tuple(fig.scene.viewport[].widths) == (880, 270)
+
+        ax2 = Makie.content(fig.layout[1, 2])
+        line_plots = filter(pl -> pl isa Makie.Lines, ax2.scene.plots)
+        pts = only(line_plots)[1][]
+        @test first(pts)[1] == last(pts)[1] == 0
+        @test pos[2][2] < last(pts)[2] < first(pts)[2] < pos[1][2]
+        cross = last(ax2.scene.plots)
+        @test cross isa Makie.Scatter
+        @test cross[:marker][] in (:xcross, Makie.to_spritemarker(:xcross))
+        @test only(cross[1][]) ≈ (first(pts) + last(pts)) / 2
+
+        # Unequal axis scales must not change the requested pixel clearances.
+        project_px(pt) = Point2f(4pt[1], 100pt[2])
+        shaft = DAGMakie.trim_polyline_to_pixel_circles(
+            pos[1:2], pos[1], 17, pos[2], 27, project_px)
+        @test project_px(first(shaft))[2] ≈ 78
+        @test project_px(last(shaft))[2] ≈ -68
+
+        # No dangling arrowhead or cross when both marker radii fill the gap.
+        tiny = Axis(Figure()[1, 1])
+        DAGMakie._plot_directed_overlay!(tiny, [(1, 2)], pos;
+            node_sizes = 34, node_markers = :circle, edge_colours = [:grey],
+            edge_widths = [1], edge_linestyles = [:dash], arrow_sizes = [10],
+            arrow_shifts = [:end], waypoints = [Point2f[]], to_px = identity,
+            cut_mark = (size = 12, color = :red))
+        @test !any(pl -> pl isa Makie.Scatter, tiny.scene.plots)
+
+        fig_nocut, ax_nocut, _ = dagplot_do(
+            g, 2;
+            labels = ["Z", "X", "Y"],
+            layout = pos,
+            show_removed_edges = true,
+            show_cut_mark = false,
+        )
+        fig_cut, ax_cut, _ = dagplot_do(
+            g, 2;
+            labels = ["Z", "X", "Y"],
+            layout = pos,
+            show_removed_edges = true,
+            show_cut_mark = true,
+        )
+        has_cross(ax) = any(pl -> pl isa Makie.Scatter && pl[:marker][] in (:xcross, Makie.to_spritemarker(:xcross)),
+                            ax.scene.plots)
+        @test has_cross(ax_cut)
+        @test !has_cross(ax_nocut)
+    end
+
     @testset "CausalQuery" begin
         query = CausalQuery(2, 3)
         @test query.treatment == 2

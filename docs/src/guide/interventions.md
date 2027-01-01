@@ -85,6 +85,20 @@ fig, ax, p = dagplot_intervention(graph, Intervention(X; label = "do(X)"); label
 fig
 ```
 
+The cross marks the removed assignment input, here the arrow from `Z` to `X`.
+It sits halfway along the trimmed shaft. On a short shaft the cross takes
+precedence over the arrowhead. If the nodes leave no visible shaft, neither
+symbol is drawn. Use `show_cut_mark = false` to retain just the dashed arrow.
+The following comparison sets the colour and size of the cross in pixels.
+For both single figures and comparisons, `size` takes precedence over `figure_size`.
+
+```@example interventions
+dagplot_do_comparison(graph, X;
+    labels, layout = Point2f[(0, 1), (0, -1), (2, 0)],
+    label_position = :outer, size = (800, 360),
+    cut_mark_color = :firebrick, cut_mark_size = 14)
+```
+
 Pass `show_removed_edges = false` to hide the severed arrows, or
 `do_node_labels = true` to rewrite the intervened node’s label to `do(X)`
 (by default `do_node_labels = false` keeps the node label `"X"` intact and puts
