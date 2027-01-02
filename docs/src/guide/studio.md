@@ -38,16 +38,22 @@ of `state`. Run `close(server)` when finished.
 
 #### Interactive editing
 
-- **Nodes:** click **Add node** then click the canvas (new nodes receive short
-  sequential IDs `n1`, `n2`, …). Drag any node to move it without re-running
-  identification. Select a node to rename it or toggle **Exposure**,
-  **Outcome**, **Condition**, **Latent**, or **Preview do(·)**.
+- **Nodes:** double-tap or double-click empty canvas (or click **Add node** then
+  click/tap the canvas) to add a node (new nodes receive short sequential IDs
+  `n1`, `n2`, …). Tap or click a node to select it, then drag to move it
+  without re-running identification; use the controls below to rename it or
+  toggle **Exposure**, **Outcome**, **Condition**, **Latent**, or
+  **Preview do(·)**.
 - **Edges:** choose **Directed edge**, **Directed (lag 1)**,
-  **Directed (lag 2)**, or **Bidirected edge** in the toolbar, hold `Shift`,
-  and drag between nodes. Hovering over a destination previews the
-  identification impact before committing. Reciprocal directed edges curve
-  cleanly apart, and clicking an edge (using its wide invisible hitbox) selects
-  it.
+  **Directed (lag 2)**, or **Bidirected edge** in the toolbar, then drag from
+  an unselected node (or hold `Shift` and drag from any node) to another node.
+  Hovering over a destination previews the identification impact before
+  committing. Reciprocal directed edges curve cleanly apart, and clicking or
+  tapping an edge (using its wide invisible hitbox) selects it.
+- **Pan and zoom:** drag empty canvas to pan; zoom with the mouse wheel,
+  trackpad pinch, or two-finger touch pinch; or use the compact
+  `[ − | • | + ]` segmented pill in the toolbar to zoom out, fit the graph, or
+  zoom in.
 - **Deletion and history:** press `Delete` or `Backspace` (outside text inputs)
   or click **Remove** to delete the selected node or edge. **Undo** and
   **Redo** step through all semantic, query, and layout commands.
@@ -82,8 +88,9 @@ certificate for total-effect queries.
      ``P(Y \mid \operatorname{do}(X)) = \sum_{Z} P(Y \mid X, Z)\, P(Z)`` and
      ``P(Y \mid \operatorname{do}(X, M)) = \sum_{W} P(Y \mid X, M, W)\, P(W)``).
 - **Preview do(·):** toggling **Preview do(·)** on one or more nodes severs
-  their incoming edges non-destructively (graph surgery ``G_{\overline{W}}``)
-  and updates both path highlighting and adjustment sets live.
+  their incoming edges non-destructively (graph surgery ``G_{\overline{W}}``),
+  marking severed parent edges with `#c04b36` crimson `×` cut marks and updating
+  both path highlighting and adjustment sets live.
 
 #### Visual legend
 
@@ -97,20 +104,23 @@ An inline legend below the canvas summarises node and path conventions:
   unconditioned collider.
 - **Latent** (dashed node and incident edges): unmeasured variables excluded
   from adjustment sets.
-- **do(·) severed** (faded dashed edges): incoming edges removed under
-  **Preview do(·)**.
+- **do(·) severed** (faded dashed edges with `#c04b36` crimson `×` cut marks):
+  incoming edges removed under **Preview do(·)**.
 
 #### Code round-trip and figure export
 
 Open **Graph code** to inspect or edit the graph as **Julia** (default) or
 **DAGitty** syntax and apply changes back to the canvas. The Julia panel prefers
-a readable `@dag begin … end` script followed by `SetNodeMetadata` and
-`MoveNode` commands. An explicit `graph_kind = :digraph` preserves a directed
-graph without positive lags. The panel uses the validated command form for
-features outside this syntax, including edge metadata and non-default
-estimands. Julia retains the selected target estimand; DAGitty import starts
-with the total effect. Loading `CairoMakie` enables one-click **SVG** and
-**PDF** downloads preserving the exact canvas layout.
+a readable `@dag begin … end` script (including `estimand` and
+`intervention_preview`) followed by `SetNodeMetadata` and `MoveNode` commands,
+staying in clean `@dag` syntax across all studio switches. An explicit
+`graph_kind = :digraph` preserves a directed graph without positive lags. The
+panel uses the validated command form only for features outside `@dag`, such as
+edge metadata, distinct identifiers and labels, or specialised node types. Julia
+retains the selected target estimand and `do(·)` preview; DAGitty import starts
+with the total effect. Use the **Export ▾** dropdown to download **2× PNG**
+(with mobile share/save support) or, with `CairoMakie` loaded, **SVG** and
+**PDF** preserving the exact canvas layout.
 
 ---
 

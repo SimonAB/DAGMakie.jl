@@ -31,6 +31,35 @@
     @test [(edge.src.value, edge.dst.value) for edge in ascii.semantics.edges] ==
         [("habitat", "grazing"), ("grazing", "Host recruitment")]
 
+    mediated = DAGMakie.@dag begin
+        X → M → Y
+        X → Y
+        exposure = X
+        outcome = Y
+        intervention_preview = [X, M]
+        estimand = :direct
+    end
+    @test mediated.query.estimand === :direct
+    @test mediated.query.intervention_preview == [NodeID("X"), NodeID("M")]
+
+    indirect = DAGMakie.@dag begin
+        X → M → Y
+        exposure = X
+        outcome = Y
+        intervention_preview = M
+        estimand = :indirect
+    end
+    @test indirect.query.estimand === :indirect
+    @test indirect.query.intervention_preview == [NodeID("M")]
+
+    total = DAGMakie.@dag begin
+        X → Y
+        exposure = X
+        outcome = Y
+        estimand = :total
+    end
+    @test total.query.estimand === :total
+
     @testset "Reject malformed and invalid declarations" begin
         function rejected_dag(source)
             expression = Meta.parse("DAGMakie.@dag begin\n$source\nend")
@@ -55,6 +84,12 @@
             "a -> begin b; c end" => "arrow",
             "a → b\noutcome = string(b)" => "literal",
             "a → b\nmisspelt_role = b" => "query role",
+            "a → b\nestimand = :bogus" => "estimand",
+            "a → b\nestimand = direct" => "estimand",
+            "a → b\nestimand = :direct\nestimand = :indirect" => "Duplicate estimand",
+            "a → b\nintervention_preview = missing_name" => "Unknown node ID",
+            "a → b\nintervention_preview = [a, a]" => "unique",
+            "a → b\nintervention_preview = a\nintervention_preview = b" => "already declared",
             "H(t+1) → H(t)" => "backwards",
             "H → S(t)" => "mix",
             "H(t+1.5) → S(t)" => "endpoint",

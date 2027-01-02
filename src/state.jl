@@ -53,6 +53,7 @@ struct DAGEdgeState
 end
 
 const _DAG_QUERY_ROLES = (:exposure, :outcome, :conditioning, :latent, :intervention_preview)
+const _DAG_QUERY_ESTIMANDS = (:total, :direct, :indirect)
 
 """
     DAGQuery(; exposure=[], outcome=[], conditioning=[], latent=[], intervention_preview=[], estimand=:total)
@@ -76,7 +77,7 @@ struct DAGQuery
         intervention_preview::Vector{NodeID},
         estimand::Symbol = :total,
     )
-        estimand in (:total, :direct, :indirect) ||
+        estimand in _DAG_QUERY_ESTIMANDS ||
             throw(ArgumentError("DAGQuery estimand must be :total, :direct, or :indirect, got $(repr(estimand))."))
         return new(exposure, outcome, conditioning, latent, intervention_preview, estimand)
     end

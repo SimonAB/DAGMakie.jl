@@ -43,9 +43,20 @@ import Bonito, CairoMakie, CausalInference
     indirect = request(a, "set_estimand"; estimand="indirect")["snapshot"]
     @test indirect["query"]["estimand"] == "indirect"
     @test indirect["identification"]["strategy"] == "indirect_zero"
+    @test occursin("@dag begin", indirect["julia"]["text"])
+    @test occursin("estimand = :indirect", indirect["julia"]["text"])
+    @test !occursin("AddNode", indirect["julia"]["text"])
     reapplied = request(a, "import_julia"; code=indirect["julia"]["text"])["snapshot"]
     @test reapplied["query"]["estimand"] == "indirect"
     @test reapplied["identification"]["strategy"] == "indirect_zero"
+    previewed = request(a, "toggle_role"; id="X", role="intervention_preview")["snapshot"]
+    @test previewed["query"]["intervention_preview"] == ["X"]
+    @test occursin("@dag begin", previewed["julia"]["text"])
+    @test occursin("intervention_preview = X", previewed["julia"]["text"])
+    @test !occursin("AddNode", previewed["julia"]["text"])
+    reapplied_preview = request(a, "import_julia"; code=previewed["julia"]["text"])["snapshot"]
+    @test reapplied_preview["query"]["intervention_preview"] == ["X"]
+    @test reapplied_preview["query"]["estimand"] == "indirect"
     for format in ("svg","pdf")
         reply = request(a, "export_" * format)
         mimebytes = Bonito.base64decode(reply["download"]["data"])

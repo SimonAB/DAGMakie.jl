@@ -59,7 +59,7 @@ function studio_snapshot(studio)
     if studio.code_revision != state.revision || studio.code_semantic_revision != state.semantic_revision
         studio.dagitty_cache = studio_code(to_dagitty, state)
         # Prefer readable `@dag` + MoveNode layout for the Graph code panel;
-        # fall back to the full command script when metadata/estimands/etc. need it.
+        # fall back to the full command script when edge metadata, specialised node types, etc. need it.
         studio.julia_cache = studio_code(state) do s
             try
                 to_julia_code(s; target=:dag)

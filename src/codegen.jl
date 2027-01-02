@@ -144,14 +144,16 @@ function _dag_codegen_capable(state::DAGState)
             return false
         end
     end
-    isempty(state.query.intervention_preview) || return false
-    state.query.estimand === :total || return false
+    for role in _DAG_AUTHORING_ROLES
+        all(id -> haskey(state.semantics.nodes, id), getproperty(state.query, role)) || return false
+    end
+    state.query.estimand in _DAG_QUERY_ESTIMANDS || return false
     return true
 end
 
 function _codegen!(io, state, ::Val{:dag})
     _dag_codegen_capable(state) || throw(ArgumentError(
-        "@dag export supports directed / bidirected structure and query roles only; use target=:dagmakie for edge metadata, estimands, or other edge types.",
+        "@dag export supports directed / bidirected structure, query roles, and estimands only; use target=:dagmakie for edge metadata, specialised node types, or other edge types.",
     ))
     println(io, "using DAGMakie")
     println(io)
@@ -193,6 +195,8 @@ function _codegen!(io, state, ::Val{:dag})
             println(io, "    $role = ($names)")
         end
     end
+    state.query.estimand === :total ||
+        println(io, "    estimand = $(repr(state.query.estimand))")
     println(io, "end")
     for id in sem.order
         metadata = sem.nodes[id].metadata
@@ -218,9 +222,10 @@ _codegen!(io, state, ::Val{T}) where {T} =
 
 Generate Julia source for the current graph.
 
-- `:dag` — readable [`@dag`](@ref) block (structure and query roles), followed by
-  `SetNodeMetadata` for node attributes and [`MoveNode`](@ref) lines for canvas layout. Preferred for teaching and the Graph
-  Studio code panel when the graph fits that language.
+- `:dag` — readable [`@dag`](@ref) block (structure, query roles including
+  `intervention_preview`, and `estimand`), followed by `SetNodeMetadata` for
+  node attributes and [`MoveNode`](@ref) lines for canvas layout. Preferred for
+  teaching and the Graph Studio code panel when the graph fits that language.
 - `:dagmakie` — validated command script (`AddNode` / `AddEdge` / `SetQuery`) that
   round-trips positions, metadata, estimands and specialised display types.
 - `:causaldynamics` — static `CausalGraph` (bidirected edges become latent parents).

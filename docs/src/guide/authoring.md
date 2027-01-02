@@ -42,11 +42,12 @@ Bidirected confounding arcs inside `@dag begin … end` use Unicode `↔`, ASCII
 `<-->` (a real Julia operator), or `bidirected(X, Y)`. DAGitty's three-character
 `<->` is **not** valid Julia syntax; paste it via `@dag """ … """` (rewritten to
 `↔`) or use [`from_dagitty`](@ref). Prefer the block form for ordinary
-authoring. `exposure`, `outcome`, `conditioning` and `latent` assign roles to
-variables already introduced by an arrow or standalone declaration. A tuple or
-vector assigns several variables to a role. Repeated edges and cycles are
-rejected. Bidirected arcs must stay binary (not mixed into a directed chain)
-and cannot be time-indexed.
+authoring. `exposure`, `outcome`, `conditioning`, `latent` and `intervention_preview` assign
+roles to variables already introduced by an arrow or standalone declaration. A
+tuple or vector assigns several variables to a role. `estimand` sets the target
+estimand (`:total`, `:direct`, or `:indirect`; defaults to `:total`). Repeated
+edges and cycles are rejected. Bidirected arcs must stay binary (not mixed into
+a directed chain) and cannot be time-indexed.
 
 ```julia
 confounded = @dag begin
@@ -154,10 +155,12 @@ print(source)
 ```
 
 The Julia drawer writes node attributes with `SetNodeMetadata` and positions
-with [`MoveNode`](@ref) after the declaration. It uses the full command form
-for edge metadata, distinct identifiers and labels, specialised node types,
-intervention previews and non-default estimands. [`from_julia_code`](@ref)
-reads both forms.
+with [`MoveNode`](@ref) after the declaration, and keeps `estimand` (`:total`,
+`:direct`, `:indirect`) and `intervention_preview` inside `@dag` so Graph
+Studio stays in clean `@dag` syntax across all studio switches. It uses the
+full command form (`target=:dagmakie`) only for features outside `@dag`, such as
+edge metadata, distinct identifiers and labels, or specialised node types.
+[`from_julia_code`](@ref) reads both forms.
 
 ### DAGitty
 

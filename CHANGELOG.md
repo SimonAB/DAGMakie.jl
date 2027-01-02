@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.7] - 2027-01-02
+
+### Added
+
+- `@dag`, `to_julia_code(...; target=:dag)`, and `from_julia_code` now support `estimand` (`:total`, `:direct`, `:indirect`) and `intervention_preview`, keeping Graph Studio's Julia code panel in clean `@dag` syntax across all studio switches.
+- Graph Studio touch and mouse ergonomics: drag an unselected node (or `Shift`-drag) to draw an edge, tap/click to select and drag to move, double-tap/click empty canvas to add a node, drag empty canvas to pan, and zoom with mouse wheel, trackpad pinch, or two-finger touch pinch.
+- Graph Studio toolbar and rendering updates: compact segmented `[ − | • | + ]` zoom/fit pill, `Export ▾` dropdown (SVG, PDF, and 2× PNG with mobile share/save support), and consistent `#c04b36` crimson `×` cut marks on severed parent edges in **Preview do(·)** and the legend.
+
 ## [0.5.6] - 2027-01-01
 
 - Trim removed and feedback edges in pixel coordinates so vertical edges stay within their endpoints. Omit arrowheads on collapsed paths (#7).

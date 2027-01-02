@@ -72,8 +72,8 @@ function observationVisitStyles(nodes, visits, palette) {
 function mountStudio(host, commands, responses, observation = null, observationPalette = null) {
     const ns = "http://www.w3.org/2000/svg";
     const controller = new AbortController();
-    const listen = (element, event, callback) =>
-        element.addEventListener(event, callback, {signal:controller.signal});
+    const listen = (element, event, callback, options) =>
+        element.addEventListener(event, callback, options ? {...options, signal:controller.signal} : {signal:controller.signal});
     const html = (tag, label) => {
         const element = document.createElement(tag);
         if (label) element.textContent = label;
@@ -112,15 +112,21 @@ function mountStudio(host, commands, responses, observation = null, observationP
     const ghost = svg("line", {class:"dag-studio-ghost", "vector-effect":"non-scaling-stroke", visibility:"hidden",
         "marker-end":"url(#" + prefix + "-ghost)"});
     canvas.append(defs, links, ghost, vertices);
-    canvas.setAttribute("aria-description","Drag nodes to move them. Hold Shift while dragging between nodes to add an edge.");
+    canvas.setAttribute("aria-description","Drag an unselected node (or hold Shift) to connect, tap to select and drag to move, double-tap canvas to add a node.");
     let state;
-    let selectedNode, selectedEdge, mode, drag, frame, pending;
+    let selectedNode, selectedEdge, mode, drag, pan, pinch, frame, pending;
+    let lastCanvasTap = null;
+    let lastTouchAddAt = 0;
     let sequence = 0;
     let latestPreview = 0;
     let radius = 0.3;
     let hovered = null;
     let dirty = false;
     let visitStyles = new Map();
+    let viewBox = {x:-6, y:-4, w:12, h:8};
+    const touches = new Map();
+    const MIN_VIEWBOX = 1.2;
+    const MAX_VIEWBOX = 200;
     function button(container, label, callback) {
         const control = html("button",label);
         control.type = "button";
@@ -161,9 +167,43 @@ function mountStudio(host, commands, responses, observation = null, observationP
     toolbar.append(estimand);
     const undo = button(toolbar,"Undo",() => send("undo"));
     const redo = button(toolbar,"Redo",() => send("redo"));
-    button(toolbar,"Fit graph",() => { fit(); draw(); fitObservationLabels(); });
-    button(toolbar,"SVG",() => send("export_svg"));
-    button(toolbar,"PDF",() => send("export_pdf"));
+    const zoomGroup = html("div");
+    zoomGroup.className = "dag-studio-zoom-group";
+    zoomGroup.setAttribute("role","group");
+    zoomGroup.setAttribute("aria-label","Zoom and fit");
+    const zoomOut = button(zoomGroup,"−",() => zoomBy(1.2));
+    zoomOut.title = "Zoom out";
+    zoomOut.setAttribute("aria-label","Zoom out");
+    const zoomFit = button(zoomGroup,"•",() => { fit(); draw(); fitObservationLabels(); });
+    zoomFit.title = "Fit graph";
+    zoomFit.setAttribute("aria-label","Fit graph");
+    const zoomIn = button(zoomGroup,"+",() => zoomBy(1 / 1.2));
+    zoomIn.title = "Zoom in";
+    zoomIn.setAttribute("aria-label","Zoom in");
+    toolbar.append(zoomGroup);
+    const exportSelect = html("select");
+    exportSelect.className = "dag-studio-export";
+    exportSelect.setAttribute("aria-label","Export graph");
+    const exportPlaceholder = html("option","Export");
+    exportPlaceholder.value = "";
+    exportPlaceholder.disabled = true;
+    exportPlaceholder.selected = true;
+    exportPlaceholder.defaultSelected = true;
+    exportPlaceholder.hidden = true;
+    exportSelect.append(exportPlaceholder);
+    for (const [label,value] of [["SVG","svg"],["PDF","pdf"],["PNG","png"]]) {
+        const option = html("option",label);
+        option.value = value;
+        exportSelect.append(option);
+    }
+    listen(exportSelect,"change",() => {
+        const format = exportSelect.value;
+        exportSelect.value = "";
+        if (format === "svg") send("export_svg");
+        else if (format === "pdf") send("export_pdf");
+        else if (format === "png") exportPng();
+    });
+    toolbar.append(exportSelect);
 
     const controls = html("div");
     controls.className = "dag-studio-toolbar";
@@ -217,7 +257,7 @@ function mountStudio(host, commands, responses, observation = null, observationP
     button(drawer,"Reset code",() => { dirty = false; updateCode(); });
     drawer.append(code,codeStatus);
     host.classList.add("dag-studio");
-    const hint = html("p","Drag to move a node. Hold Shift and drag between nodes to add an edge.");
+    const hint = html("p","Drag node to connect · tap to select, then drag to move · double-tap canvas to add node");
     hint.className = "dag-studio-hint";
     const legend = html("div");
     legend.className = "dag-studio-legend";
@@ -237,6 +277,11 @@ function mountStudio(host, commands, responses, observation = null, observationP
         item.className = "dag-studio-legend-item";
         const icon = svg("svg", {viewBox:"0 0 26 12", width:"24", height:"12", "aria-hidden":"true"});
         icon.append(svg("line", {x1:"1", y1:"6", x2:"25", y2:"6", class:"dag-studio-link " + cls}));
+        if (cls === "removed") {
+            const cut = svg("path", {class:"dag-studio-cut-mark", d:"M 10 3 L 16 9 M 10 9 L 16 3"});
+            cut.style.strokeWidth = "2";
+            icon.append(cut);
+        }
         item.append(icon, html("span", text));
         return item;
     };
@@ -263,11 +308,61 @@ function mountStudio(host, commands, responses, observation = null, observationP
         return visitStyles.size > 0 || (observation && Object.keys(observation).length > 0);
     }
 
+    function setViewBox(x, y, w, h) {
+        if (![x, y, w, h].every(Number.isFinite)) return;
+        const cw = Math.min(MAX_VIEWBOX, Math.max(MIN_VIEWBOX, w));
+        const ch = Math.min(MAX_VIEWBOX, Math.max(MIN_VIEWBOX, h));
+        viewBox = {x, y, w:cw, h:ch};
+        canvas.setAttribute("viewBox", `${x} ${y} ${cw} ${ch}`);
+    }
+
+    function svgScale(vb = viewBox, rect = canvas.getBoundingClientRect()) {
+        if (!rect || rect.width <= 0 || rect.height <= 0 || vb.w <= 0 || vb.h <= 0) return 0;
+        return Math.min(rect.width / vb.w, rect.height / vb.h);
+    }
+
+    function panBy(dx, dy, base = viewBox) {
+        const scale = svgScale(base);
+        if (scale <= 0) return;
+        setViewBox(base.x - dx / scale, base.y - dy / scale, base.w, base.h);
+    }
+
+    function zoomBy(factor, clientX, clientY) {
+        if (!Number.isFinite(factor) || factor <= 0 || factor === 1) return;
+        let clamped = factor;
+        if (clamped < 1) {
+            const minFactor = Math.max(MIN_VIEWBOX / viewBox.w, MIN_VIEWBOX / viewBox.h);
+            if (minFactor >= 1) return;
+            clamped = Math.max(clamped, minFactor);
+        } else {
+            const maxFactor = Math.min(MAX_VIEWBOX / viewBox.w, MAX_VIEWBOX / viewBox.h);
+            if (maxFactor <= 1) return;
+            clamped = Math.min(clamped, maxFactor);
+        }
+        let anchorX = viewBox.x + viewBox.w / 2;
+        let anchorY = viewBox.y + viewBox.h / 2;
+        if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+            const rect = canvas.getBoundingClientRect();
+            const scale = svgScale(viewBox, rect);
+            if (scale > 0) {
+                const offsetX = (rect.width - viewBox.w * scale) / 2;
+                const offsetY = (rect.height - viewBox.h * scale) / 2;
+                anchorX = viewBox.x + (clientX - rect.left - offsetX) / scale;
+                anchorY = viewBox.y + (clientY - rect.top - offsetY) / scale;
+            }
+        }
+        const nw = viewBox.w * clamped;
+        const nh = viewBox.h * clamped;
+        const nx = anchorX - (anchorX - viewBox.x) * clamped;
+        const ny = anchorY - (anchorY - viewBox.y) * clamped;
+        setViewBox(nx, ny, nw, nh);
+    }
+
     function fit() {
         canvas.classList.toggle("observation-canvas", Boolean(hasObservation()));
         if (!state.nodes.length) {
             radius = 0.3;
-            canvas.setAttribute("viewBox","-6 -4 12 8");
+            setViewBox(-6, -4, 12, 8);
             return;
         }
         const xs = state.nodes.map(n=>n.position[0]);
@@ -278,18 +373,18 @@ function mountStudio(host, commands, responses, observation = null, observationP
         const padding = span * 0.15;
         const width = Math.max(Math.max(...xs)-left,span/2);
         const height = Math.max(Math.max(...ys)-top,span/2);
-        canvas.setAttribute("viewBox",`${left-padding} ${top-padding} ${width+2*padding} ${height+2*padding}`);
+        setViewBox(left-padding, top-padding, width+2*padding, height+2*padding);
     }
 
     function fitObservationLabels() {
         if (!hasObservation() || !state.nodes.length) return;
-        const {x, y, width, height} = canvas.viewBox.baseVal;
+        const {x, y, w, h} = viewBox;
         const bounds = vertices.getBBox();
         const left = Math.min(x, bounds.x - radius);
         const top = Math.min(y, bounds.y - radius);
-        const right = Math.max(x + width, bounds.x + bounds.width + radius);
-        const bottom = Math.max(y + height, bounds.y + bounds.height + radius);
-        canvas.setAttribute("viewBox", `${left} ${top} ${right - left} ${bottom - top}`);
+        const right = Math.max(x + w, bounds.x + bounds.width + radius);
+        const bottom = Math.max(y + h, bounds.y + bounds.height + radius);
+        setViewBox(left, top, right - left, bottom - top);
     }
 
     function observationStyle(id) {
@@ -337,8 +432,9 @@ function mountStudio(host, commands, responses, observation = null, observationP
             const line = svg("path",{class:"dag-studio-link " + colour, "vector-effect":"non-scaling-stroke",
                 "marker-end":"url(#" + prefix + "-" + colour + ")"});
             if (edge.type === "Bidirected") line.setAttribute("marker-start","url(#" + prefix + "-" + colour + ")");
-            if (state.query.intervention_preview.includes(edge.dst) ||
-                (edge.type === "Bidirected" && state.query.intervention_preview.includes(edge.src))) {
+            const isRemoved = state.query.intervention_preview.includes(edge.dst) ||
+                (edge.type === "Bidirected" && state.query.intervention_preview.includes(edge.src));
+            if (isRemoved) {
                 line.classList.add("removed");
             }
             if (state.query.latent.includes(edge.src) || state.query.latent.includes(edge.dst)) {
@@ -346,8 +442,11 @@ function mountStudio(host, commands, responses, observation = null, observationP
             }
             line.classList.toggle("selected",Boolean(sameEdge(selectedEdge,edge)));
             const hit = svg("path",{class:"dag-studio-hit","vector-effect":"non-scaling-stroke"});
+            const cut = isRemoved ? svg("path",{class:"dag-studio-cut-mark","vector-effect":"non-scaling-stroke"}) : null;
             const selectEdge = e => {
+                if (e.pointerType === "touch" && touches.size > 1) return;
                 e.stopPropagation();
+                lastCanvasTap = null;
                 selectedNode = null;
                 selectedEdge = edge;
                 updateControls();
@@ -355,8 +454,9 @@ function mountStudio(host, commands, responses, observation = null, observationP
             };
             line.addEventListener("pointerdown",selectEdge);
             hit.addEventListener("pointerdown",selectEdge);
-            links.append(hit,line);
-            return [edge,line,hit];
+            if (cut) links.append(hit,line,cut);
+            else links.append(hit,line);
+            return [edge,line,hit,cut];
         });
         for (const node of state.nodes) {
             const id = node.id;
@@ -892,7 +992,7 @@ function mountStudio(host, commands, responses, observation = null, observationP
             group.setAttribute("transform",`translate(${x} ${y})`);
             circle.setAttribute("r",radius);
         }
-        for (const [edge,path,hit] of edgeElements) {
+        for (const [edge,path,hit,cut] of edgeElements) {
             if (movedID && movedID !== edge.src && movedID !== edge.dst) continue;
             if (labelTargets) {
                 labelTargets.add(edge.src);
@@ -907,9 +1007,11 @@ function mountStudio(host, commands, responses, observation = null, observationP
                     other.src === edge.dst && other.dst === edge.src);
             const bow = edge.type === "Bidirected" ? Math.max(radius, length/6) :
                 hasReverse ? Math.max(radius * 1.2, length/5.5) : 0;
-            let d;
+            let d, mx, my;
             if (edge.src === edge.dst) {
                 d = `M ${a.x-radius/2} ${a.y-radius/2} c ${-radius*2} ${-radius*3} ${radius*3} ${-radius*3} ${radius} 0`;
+                mx = a.x;
+                my = a.y - radius * 2.75;
             } else if (bow !== 0) {
                 const cx = (a.x + b.x)/2 - uy*bow, cy = (a.y + b.y)/2 + ux*bow;
                 const sdx = cx - a.x, sdy = cy - a.y, sl = Math.hypot(sdx, sdy) || 1;
@@ -917,13 +1019,21 @@ function mountStudio(host, commands, responses, observation = null, observationP
                 const x1 = a.x + (sdx/sl)*radius, y1 = a.y + (sdy/sl)*radius;
                 const x2 = b.x + (edx/el)*radius, y2 = b.y + (edy/el)*radius;
                 d = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+                mx = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+                my = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
             } else {
                 const x1 = a.x + ux*radius, y1 = a.y + uy*radius;
                 const x2 = b.x - ux*radius, y2 = b.y - uy*radius;
                 d = `M ${x1} ${y1} L ${x2} ${y2}`;
+                mx = (x1 + x2) / 2;
+                my = (y1 + y2) / 2;
             }
             path.setAttribute("d",d);
             if (hit) hit.setAttribute("d",d);
+            if (cut) {
+                const cs = radius * 0.45;
+                cut.setAttribute("d", `M ${mx - cs} ${my - cs} L ${mx + cs} ${my + cs} M ${mx - cs} ${my + cs} L ${mx + cs} ${my - cs}`);
+            }
         }
         for (const [id,{text}] of nodeElements) {
             if (labelTargets && !labelTargets.has(id)) continue;
@@ -968,6 +1078,105 @@ function mountStudio(host, commands, responses, observation = null, observationP
         }
         commands.notify(JSON.stringify({version:1,request,revision:state.revision,op,...fields}));
     }
+    function triggerDownload(blob, filename) {
+        const isMobile = typeof navigator !== "undefined" &&
+            /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || "");
+        if (isMobile && typeof File === "function" && typeof navigator.share === "function") {
+            try {
+                const file = new File([blob], filename, {type: blob.type || "application/octet-stream"});
+                if (typeof navigator.canShare === "function" && navigator.canShare({files: [file]})) {
+                    navigator.share({files: [file], title: filename}).catch(() => {});
+                    return;
+                }
+            } catch (_) {
+                // Fall through to anchor download
+            }
+        }
+        const url = URL.createObjectURL(blob);
+        const link = html("a");
+        link.href = url;
+        link.download = filename;
+        link.rel = "noopener";
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+    function exportPng() {
+        const rect = canvas.getBoundingClientRect();
+        const baseW = rect.width > 0 ? rect.width : 800;
+        const baseH = rect.height > 0 ? rect.height : Math.round(baseW * (viewBox.h / (viewBox.w || 1)));
+        const scale = 2;
+        const outW = Math.max(1, Math.round(baseW * scale));
+        const outH = Math.max(1, Math.round(baseH * scale));
+        const clone = canvas.cloneNode(true);
+        const srcEls = canvas.querySelectorAll("*");
+        const dstEls = clone.querySelectorAll("*");
+        for (let i = 0; i < srcEls.length && i < dstEls.length; i++) {
+            const srcEl = srcEls[i];
+            const dstEl = dstEls[i];
+            const tag = srcEl.tagName.toLowerCase();
+            const cs = getComputedStyle(srcEl);
+            if (tag === "circle" || tag === "path" || tag === "line") {
+                dstEl.style.fill = cs.fill;
+                dstEl.style.stroke = cs.stroke;
+                const nonScaling = srcEl.getAttribute("vector-effect") === "non-scaling-stroke";
+                const sw = parseFloat(cs.strokeWidth);
+                if (Number.isFinite(sw)) {
+                    dstEl.style.strokeWidth = (nonScaling ? sw * scale : sw) + "px";
+                }
+                if (cs.strokeDasharray && cs.strokeDasharray !== "none") {
+                    dstEl.style.strokeDasharray = nonScaling
+                        ? cs.strokeDasharray.replace(/[\d.]+/g, n => String(parseFloat(n) * scale))
+                        : cs.strokeDasharray;
+                }
+                dstEl.style.opacity = cs.opacity;
+                dstEl.style.visibility = cs.visibility;
+            } else if (tag === "text" || tag === "tspan") {
+                dstEl.style.fill = cs.fill;
+                dstEl.style.fontFamily = cs.fontFamily;
+                dstEl.style.fontWeight = cs.fontWeight;
+                dstEl.style.opacity = cs.opacity;
+            }
+        }
+        clone.setAttribute("xmlns", ns);
+        clone.setAttribute("width", String(outW));
+        clone.setAttribute("height", String(outH));
+        const fitScale = Math.min(baseW / viewBox.w, baseH / viewBox.h);
+        const visW = fitScale > 0 ? baseW / fitScale : viewBox.w;
+        const visH = fitScale > 0 ? baseH / fitScale : viewBox.h;
+        const visX = viewBox.x + (viewBox.w - visW) / 2;
+        const visY = viewBox.y + (viewBox.h - visH) / 2;
+        const bg = svg("rect", {x: visX, y: visY, width: visW, height: visH, fill: "#ffffff"});
+        clone.prepend(bg);
+        const serialized = new XMLSerializer().serializeToString(clone);
+        const svgBlob = new Blob([serialized], {type: "image/svg+xml;charset=utf-8"});
+        const svgUrl = URL.createObjectURL(svgBlob);
+        const img = new Image();
+        img.onload = () => {
+            try {
+                const offscreen = document.createElement("canvas");
+                offscreen.width = outW;
+                offscreen.height = outH;
+                const ctx = offscreen.getContext("2d");
+                if (ctx) {
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillRect(0, 0, outW, outH);
+                    ctx.drawImage(img, 0, 0, outW, outH);
+                    offscreen.toBlob(pngBlob => {
+                        if (pngBlob) triggerDownload(pngBlob, "dag.png");
+                    }, "image/png");
+                }
+            } finally {
+                URL.revokeObjectURL(svgUrl);
+            }
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(svgUrl);
+        };
+        img.src = svgUrl;
+    }
     function receive(raw) {
         if (!host.isConnected) return false;
         const message = JSON.parse(raw);
@@ -1005,46 +1214,201 @@ function mountStudio(host, commands, responses, observation = null, observationP
             const {format,data} = message.download;
             const bytes = Uint8Array.from(atob(data),c=>c.charCodeAt(0));
             const blob = new Blob([bytes],{type:format === "svg" ? "image/svg+xml" : "application/pdf"});
-            const url = URL.createObjectURL(blob);
-            const link = html("a");
-            link.href = url;
-            link.download = "dag." + format;
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            triggerDownload(blob, "dag." + format);
         }
         return true;
     }
-    const point = event => new DOMPoint(event.clientX,event.clientY).matrixTransform(canvas.getScreenCTM().inverse());
-    const target = event => document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-node]")?.dataset.node;
-    listen(canvas,"pointerdown",event => {
-        if (!state || pending || event.button !== 0) return;
-        const id = target(event);
+    const point = event => {
+        const ctm = canvas.getScreenCTM();
+        return ctm ? new DOMPoint(event.clientX,event.clientY).matrixTransform(ctm.inverse()) : null;
+    };
+    function hitNode(event, touchRadiusPx = 18) {
+        if (typeof document.elementsFromPoint === "function") {
+            for (const el of document.elementsFromPoint(event.clientX,event.clientY)) {
+                const nodeEl = el.closest?.("[data-node]");
+                if (nodeEl && canvas.contains(nodeEl)) return nodeEl.dataset.node;
+            }
+        } else {
+            const nodeEl = document.elementFromPoint?.(event.clientX,event.clientY)?.closest?.("[data-node]");
+            if (nodeEl && canvas.contains(nodeEl)) return nodeEl.dataset.node;
+        }
         const p = point(event);
-        if (!id && mode === "add") {
-            const used = new Set(state.nodes.map(n => n.id));
-            let k = state.nodes.length + 1;
-            while (used.has("n" + k)) k++;
-            const newID = "n" + k;
-            mode = null;
-            add.setAttribute("aria-pressed","false");
-            send("add_node",{id:newID,label:"Node " + k,position:[p.x,-p.y]});
+        if (!p || !points.size) return undefined;
+        const scale = svgScale();
+        const hitRadius = event.pointerType === "touch" && scale > 0
+            ? Math.max(radius * 1.35, touchRadiusPx / scale)
+            : radius;
+        let bestId;
+        let bestDist = hitRadius;
+        for (const [id, pos] of points) {
+            const dist = Math.hypot(p.x - pos.x, p.y - pos.y);
+            if (dist <= bestDist) {
+                bestDist = dist;
+                bestId = id;
+            }
+        }
+        return bestId;
+    }
+    function hitEdge(event) {
+        if (typeof document.elementsFromPoint === "function") {
+            for (const el of document.elementsFromPoint(event.clientX,event.clientY)) {
+                if (canvas.contains(el) && (el.classList?.contains("dag-studio-link") || el.classList?.contains("dag-studio-hit"))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        const el = document.elementFromPoint?.(event.clientX,event.clientY);
+        return Boolean(el && canvas.contains(el) &&
+            (el.classList?.contains("dag-studio-link") || el.classList?.contains("dag-studio-hit")));
+    }
+    function addNodeAt(p) {
+        if (!state || pending || !p) return;
+        const used = new Set(state.nodes.map(n => n.id));
+        let k = state.nodes.length + 1;
+        while (used.has("n" + k)) k++;
+        const newID = "n" + k;
+        mode = null;
+        add.setAttribute("aria-pressed","false");
+        send("add_node",{id:newID,label:"Node " + k,position:[p.x,-p.y]});
+    }
+    function startPinch() {
+        if (touches.size < 2) return;
+        const [first, second] = touches.values();
+        const dist = Math.hypot(second.x - first.x, second.y - first.y);
+        pinch = {
+            dist: Math.max(dist, 1),
+            midX: (first.x + second.x) / 2,
+            midY: (first.y + second.y) / 2,
+        };
+    }
+    function tapSlop(event) {
+        return event && event.pointerType === "touch" ? 14 : 4;
+    }
+    function endPan(cancel, event = null) {
+        if (!pan) return;
+        const slop = tapSlop(event);
+        const wasMoved = pan.moved || Boolean(event && Math.hypot(event.clientX - pan.startX, event.clientY - pan.startY) > slop);
+        if (!cancel && !wasMoved) {
+            select(null);
+            if (event && event.pointerType === "touch") {
+                const now = performance.now();
+                if (lastCanvasTap &&
+                    now - lastCanvasTap.time <= 420 &&
+                    Math.hypot(event.clientX - lastCanvasTap.x, event.clientY - lastCanvasTap.y) <= 48) {
+                    lastCanvasTap = null;
+                    lastTouchAddAt = now;
+                    const p = point(event);
+                    if (p) addNodeAt(p);
+                } else {
+                    lastCanvasTap = {time: now, x: event.clientX, y: event.clientY};
+                }
+            }
+        } else {
+            lastCanvasTap = null;
+        }
+        pan = null;
+        canvas.classList.remove("panning");
+    }
+    listen(canvas, "wheel", event => {
+        event.preventDefault();
+        if (!state) return;
+        const delta = event.deltaMode === 1 ? event.deltaY * 16 :
+            event.deltaMode === 2 ? event.deltaY * 400 : event.deltaY;
+        if (!delta) return;
+        const factor = Math.min(1.35, Math.max(0.75, Math.exp(delta * (event.ctrlKey ? 0.01 : 0.0025))));
+        zoomBy(factor, event.clientX, event.clientY);
+    }, {passive:false});
+    listen(canvas, "dblclick", event => {
+        if (!state || pending) return;
+        if (performance.now() - lastTouchAddAt < 500) return;
+        if (hitNode(event) || hitEdge(event)) return;
+        lastCanvasTap = null;
+        addNodeAt(point(event));
+    });
+    listen(canvas,"pointerdown",event => {
+        if (event.pointerType === "touch") touches.set(event.pointerId, {x:event.clientX, y:event.clientY});
+    }, {capture:true});
+    listen(canvas,"pointerdown",event => {
+        if (!state) return;
+        if (event.pointerType === "touch" && touches.size >= 2) {
+            if (drag) release(event, true);
+            lastCanvasTap = null;
+            endPan(true);
+            startPinch();
+            canvas.setPointerCapture(event.pointerId);
+            event.preventDefault();
             return;
         }
-        if (!id) { select(null); return; }
-        select(id);
-        drag = {id,edge:event.shiftKey,startX:event.clientX,startY:event.clientY,moved:false};
+        if (pending || (event.pointerType === "mouse" && event.button !== 0)) return;
+        const id = hitNode(event, 26);
+        if (!id && mode === "add") {
+            lastCanvasTap = null;
+            addNodeAt(point(event));
+            return;
+        }
+        if (!id) {
+            pan = {
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                startViewBox: {...viewBox},
+                moved: false,
+            };
+            canvas.setPointerCapture(event.pointerId);
+            event.preventDefault();
+            return;
+        }
+        lastCanvasTap = null;
+        drag = {
+            id,
+            pointerId:event.pointerId,
+            edge:event.shiftKey || selectedNode !== id,
+            startX:event.clientX,
+            startY:event.clientY,
+            moved:false,
+        };
         canvas.setPointerCapture(event.pointerId);
         event.preventDefault();
     });
     listen(canvas,"pointermove",event => {
-        if (!drag) return;
-        if (Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<3 && !drag.moved) return;
+        if (event.pointerType === "touch" && touches.has(event.pointerId)) {
+            touches.set(event.pointerId, {x:event.clientX, y:event.clientY});
+            if (pinch && touches.size >= 2) {
+                const [first, second] = touches.values();
+                const newDist = Math.hypot(second.x - first.x, second.y - first.y);
+                const newMidX = (first.x + second.x) / 2;
+                const newMidY = (first.y + second.y) / 2;
+                panBy(newMidX - pinch.midX, newMidY - pinch.midY);
+                if (pinch.dist > 1 && newDist > 1) {
+                    zoomBy(pinch.dist / newDist, newMidX, newMidY);
+                }
+                pinch.dist = Math.max(newDist, 1);
+                pinch.midX = newMidX;
+                pinch.midY = newMidY;
+                return;
+            }
+        }
+        if (pan && event.pointerId === pan.pointerId) {
+            const dx = event.clientX - pan.startX;
+            const dy = event.clientY - pan.startY;
+            if (!pan.moved && Math.hypot(dx, dy) <= tapSlop(event)) return;
+            if (!pan.moved) {
+                pan.moved = true;
+                canvas.classList.add("panning");
+            }
+            panBy(dx, dy, pan.startViewBox);
+            return;
+        }
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        if (!drag.moved && Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY) <= tapSlop(event)) return;
         drag.moved = true;
         const p = point(event);
+        if (!p) return;
         if (drag.edge) {
             const a = points.get(drag.id);
             set(ghost,{visibility:"visible",x1:a.x,y1:a.y,x2:p.x,y2:p.y});
-            const dst = target(event);
+            const dst = hitNode(event, 26);
             if (dst !== hovered) {
                 hovered = dst;
                 previewStatus.textContent = "";
@@ -1062,17 +1426,19 @@ function mountStudio(host, commands, responses, observation = null, observationP
     });
     function release(event,cancel) {
         if (!drag) return;
-        if (!cancel && drag.moved) {
+        if (!cancel && !drag.moved) {
+            select(drag.id);
+        } else if (!cancel && drag.moved) {
             if (drag.edge) {
-                const dst = target(event);
+                const dst = hitNode(event, 26);
                 if (dst && dst !== drag.id) send("add_edge",{src:drag.id,dst,...edgeParams()});
             } else {
                 const p = point(event);
-                send("move_node",{id:drag.id,position:[p.x,-p.y]});
+                if (p) send("move_node",{id:drag.id,position:[p.x,-p.y]});
             }
         } else if (cancel && drag.moved && !drag.edge) {
             const node = state.nodes.find(n=>n.id===drag.id);
-            points.set(drag.id,{x:node.position[0],y:-node.position[1]});
+            if (node) points.set(drag.id,{x:node.position[0],y:-node.position[1]});
             draw();
         }
         drag = null;
@@ -1082,8 +1448,19 @@ function mountStudio(host, commands, responses, observation = null, observationP
         highlight(state.identification);
         previewStatus.textContent = "";
     }
-    listen(canvas,"pointerup",event => release(event,false));
-    listen(canvas,"pointercancel",event => release(event,true));
+    function finishPointer(event,cancel) {
+        if (event.pointerType === "touch") {
+            touches.delete(event.pointerId);
+            if (touches.size < 2) pinch = null;
+        }
+        if (pan && event.pointerId === pan.pointerId) {
+            endPan(cancel, event);
+            return;
+        }
+        if (drag && event.pointerId === drag.pointerId) release(event,cancel);
+    }
+    listen(canvas,"pointerup",event => finishPointer(event,false));
+    listen(canvas,"pointercancel",event => finishPointer(event,true));
     const workbench = host.closest(".dag-workbench-layout");
     if (workbench && observationPalette) {
         listen(workbench, "cw-observation-selection", event => {
@@ -1099,7 +1476,7 @@ function mountStudio(host, commands, responses, observation = null, observationP
         });
     }
     listen(window,"resize",() => {
-        if (state && hasObservation() && !drag) {
+        if (state && hasObservation() && !drag && !pan && !pinch) {
             fit();
             draw();
             fitObservationLabels();

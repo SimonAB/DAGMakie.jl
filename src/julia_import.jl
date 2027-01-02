@@ -155,7 +155,9 @@ function _read_julia_dag_state(code)
         _julia_import_error()
     end
     parsed = _parse_dag_block(block)
-    state = _authored_dag(parsed.labels, parsed.arrows, parsed.query_roles, parsed.graph_kind)
+    state = _authored_dag(
+        parsed.labels, parsed.arrows, parsed.query_roles, parsed.graph_kind, parsed.estimand,
+    )
     for statement in @view code[3:end]
         apply_command!(state, _read_julia_dag_command(statement))
     end

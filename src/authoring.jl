@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 
-const _DAG_AUTHORING_ROLES = Base.front(_DAG_QUERY_ROLES)
+const _DAG_AUTHORING_ROLES = _DAG_QUERY_ROLES
 
 struct _DagEndpoint
     label::String
@@ -22,8 +22,10 @@ Build an editable [`DAGState`](@ref) from directed / bidirected arrows and
 query roles. Use bare names or literal strings for nodes. A name on its own
 declares a node without adding an edge, and arrows introduce their endpoints
 on first use. The same label refers to the same node throughout the block.
-Each role may be set once to an existing node name, a tuple of names, or a
-vector of names. [`evaluate_query`](@ref) checks whether those assignments
+Each role (`exposure`, `outcome`, `conditioning`, `latent`,
+`intervention_preview`) may be set once to an existing node name, a tuple of
+names, or a vector of names. Set `estimand = :total`, `:direct`, or `:indirect`
+(defaults to `:total`). [`evaluate_query`](@ref) checks whether those assignments
 support the requested causal query.
 
 The usual surface is `@dag begin … end` — clearer for reading and teaching.
@@ -93,7 +95,8 @@ macro dag(input)
     return :(_authored_dag($(QuoteNode(parsed.labels)),
                           $(QuoteNode(parsed.arrows)),
                           $(QuoteNode(parsed.query_roles)),
-                          $(QuoteNode(parsed.graph_kind))))
+                          $(QuoteNode(parsed.graph_kind)),
+                          $(QuoteNode(parsed.estimand))))
 end
 
 """Resolve `@dag` input to a `:block` expression (string form rewrites `<->`)."""
@@ -137,7 +140,7 @@ function _dag_authoring_block_from_string(text::AbstractString)
     return expr
 end
 
-"""Parse a `@dag` `:block` into the typed IR `(; labels, arrows, query_roles)`."""
+"""Parse a `@dag` `:block` into the typed IR `(; labels, arrows, query_roles, graph_kind, estimand)`."""
 function _parse_dag_block(block)
     Meta.isexpr(block, :block) || throw(ArgumentError("@dag expects a begin … end block."))
     labels = String[]
@@ -145,8 +148,22 @@ function _parse_dag_block(block)
     arrows = _DagArrow[]
     roles = Dict{Symbol, Tuple}()
     graph_kind = nothing
+    estimand = nothing
 
-    for statement in block.args
+    statements = Any[]
+    for raw in block.args
+        raw isa LineNumberNode && continue
+        # Julia parses a string-literal node followed by an assignment/expression as Core.@doc.
+        if Meta.isexpr(raw, :macrocall, 4) &&
+           raw.args[1] == GlobalRef(Core, Symbol("@doc")) &&
+           raw.args[3] isa AbstractString
+            push!(statements, raw.args[3], raw.args[4])
+        else
+            push!(statements, raw)
+        end
+    end
+
+    for statement in statements
         statement isa LineNumberNode && continue
         if statement isa Union{Symbol, AbstractString} || _dag_authoring_is_timed_call(statement)
             label = _dag_authoring_endpoint(statement).label
@@ -161,6 +178,12 @@ function _parse_dag_block(block)
                 value isa QuoteNode && value.value in (:dag, :digraph) ||
                     throw(ArgumentError("graph_kind must be the literal :dag or :digraph."))
                 graph_kind = value.value
+                continue
+            elseif role === :estimand
+                isnothing(estimand) || throw(ArgumentError("Duplicate estimand declaration."))
+                value isa QuoteNode && value.value in _DAG_QUERY_ESTIMANDS ||
+                    throw(ArgumentError("estimand must be the literal :total, :direct, or :indirect."))
+                estimand = value.value
                 continue
             end
             role in _DAG_AUTHORING_ROLES ||
@@ -192,7 +215,8 @@ function _parse_dag_block(block)
     timed = any(arrow -> something(arrow.lag, 0) > 0, arrows)
     timed && graph_kind === :dag && throw(ArgumentError("Positive lags require graph_kind = :digraph."))
     return (; labels = Tuple(unique!(labels)), arrows = Tuple(arrows), query_roles,
-            graph_kind = something(graph_kind, timed ? :digraph : :dag))
+            graph_kind = something(graph_kind, timed ? :digraph : :dag),
+            estimand = something(estimand, :total))
 end
 
 function _dag_authoring_label(value)
@@ -319,7 +343,7 @@ function _dag_authoring_chain(statement)
     ))
 end
 
-function _authored_dag(labels, arrows, query_roles, graph_kind)
+function _authored_dag(labels, arrows, query_roles, graph_kind, estimand::Symbol = :total)
     state = DAGState(; graph_kind)
     for label in labels
         apply_command!(state, AddNode(NodeID(label), label))
@@ -335,7 +359,7 @@ function _authored_dag(labels, arrows, query_roles, graph_kind)
         end
     end
     roles = map(names -> NodeID[NodeID(name) for name in names], query_roles)
-    apply_command!(state, SetQuery(DAGQuery(; roles...)))
+    apply_command!(state, SetQuery(DAGQuery(; roles..., estimand)))
 
     if !isempty(labels)
         graph = derive_graph(state).graph

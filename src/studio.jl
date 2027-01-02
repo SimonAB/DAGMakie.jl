@@ -8,10 +8,11 @@ const _STUDIO_ENHANCER = Ref{Any}(nothing)
 
 Serve an editable SVG diagram at `http://127.0.0.1:port` and return the
 Bonito server (or a `SharedWorkbenchHandle` when `share` is active via
-`CausalWorkbench`). Load `Bonito` to activate the editor, `CairoMakie` for SVG
-and PDF downloads, and `CausalWorkbench` for temporal unrolling, executable
-dynamics, data falsification, and live Tailscale sharing (`share = :funnel`).
-Close the returned handle with `close(server)`.
+`CausalWorkbench`). Load `Bonito` to activate the editor (including browser
+2× PNG export), `CairoMakie` for SVG and PDF downloads, and `CausalWorkbench`
+for temporal unrolling, executable dynamics, data falsification, and live
+Tailscale sharing (`share = :funnel`). Close the returned handle with
+`close(server)`.
 
 For a local observation view, pass `observation = Dict(id => (; role, status,
 selected))`, keyed by [`NodeID`](@ref). `status` and `selected` are optional.

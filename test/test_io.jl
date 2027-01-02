@@ -235,4 +235,58 @@ end
         metadata=Dict(:note => "x")))
     @test from_julia_code(to_julia_code(rich; target=:dag)).semantics.nodes[NodeID("meta")].metadata == Dict(:note => "x")
     @test occursin("AddNode", to_julia_code(rich; target=:dagmakie))
+
+    for estimand in (:direct, :indirect)
+        eff = deepcopy(state)
+        apply_command!(eff, SetQuery(DAGQuery(;
+            exposure=[NodeID("X")],
+            outcome=[NodeID("Y")],
+            conditioning=[NodeID("Z")],
+            intervention_preview=[NodeID("X")],
+            estimand,
+        )))
+        eff_code = to_julia_code(eff; target=:dag)
+        @test occursin("@dag begin", eff_code)
+        @test !occursin("AddNode", eff_code)
+        @test occursin("intervention_preview = X", eff_code)
+        @test occursin("estimand = $(repr(estimand))", eff_code)
+        eff_restored = from_julia_code(eff_code)
+        @test eff_restored.query.estimand === estimand
+        @test eff_restored.query.intervention_preview == [NodeID("X")]
+        @test to_julia_code(eff_restored; target=:dag) == eff_code
+    end
+
+    @test !occursin("estimand =", code)
+
+    multi_preview = deepcopy(state)
+    apply_command!(multi_preview, AddNode(NodeID("Host H"), "Host H"))
+    apply_command!(multi_preview, SetQuery(DAGQuery(;
+        exposure=[NodeID("X")],
+        outcome=[NodeID("Y")],
+        intervention_preview=[NodeID("X"), NodeID("Host H")],
+        estimand=:direct,
+    )))
+    multi_code = to_julia_code(multi_preview; target=:dag)
+    @test occursin("intervention_preview = (X, \"Host H\")", multi_code)
+    multi_restored = from_julia_code(multi_code)
+    @test multi_restored.query.intervention_preview == [NodeID("X"), NodeID("Host H")]
+    @test multi_restored.query.estimand === :direct
+    @test to_julia_code(multi_restored; target=:dag) == multi_code
+
+    empty_indirect = DAGState()
+    apply_command!(empty_indirect, SetQuery(DAGQuery(; estimand=:indirect)))
+    empty_indirect_code = to_julia_code(empty_indirect; target=:dag)
+    @test occursin("estimand = :indirect", empty_indirect_code)
+    @test from_julia_code(empty_indirect_code).query.estimand === :indirect
+
+    @test_throws ArgumentError from_julia_code(replace(
+        to_julia_code(empty_indirect; target=:dag),
+        "estimand = :indirect" => "estimand = :bogus",
+    ))
+
+    edge_meta = DAGState()
+    apply_command!(edge_meta, AddNode(NodeID("A"), "A"))
+    apply_command!(edge_meta, AddNode(NodeID("B"), "B"))
+    apply_command!(edge_meta, AddEdge(NodeID("A"), NodeID("B"); metadata=Dict(:mechanism => :linear)))
+    @test_throws ArgumentError to_julia_code(edge_meta; target=:dag)
 end
